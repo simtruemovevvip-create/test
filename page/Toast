@@ -1,0 +1,7 @@
+<!-- Toast notification container (new card-style) -->
+<div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+<!-- Legacy single-toast pill (kept hidden for backward compat with any old code) -->
+<div id="toast">
+  <i></i><span id="toastMsg"></span>
+</div>
