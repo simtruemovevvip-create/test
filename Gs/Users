@@ -1,0 +1,232 @@
+const userPayloadToRow_ = (obj, id, passwordHash, profileUrl, signatureUrl, createdAt) => [
+  id,
+  obj.username || '',
+  passwordHash || '',
+  obj.email || '',
+  obj.firstName || obj.first_name || '',
+  obj.lastName || obj.last_name || '',
+  obj.department || obj.department_id || '',
+  obj.positions || obj.position_id || '',
+  profileUrl || obj.profile_url || '',
+  signatureUrl || obj.signature_url || '',
+  obj.status || 'active',
+  createdAt || todayText_(),
+  obj.online_status || 'offline'
+];
+
+const uploadProfileFile_ = (obj) => {
+  if (obj.profileCheck === 'upload' && obj.profileImageDataUrl) {
+    return uploadFileToDrive({
+      dataUrl: obj.profileImageDataUrl,
+      filetype: obj.profileFiletype || 'image/png',
+      filename: obj.profileFilename || 'profile.png'
+    });
+  }
+  return obj.profileImageDataUrl || obj.profile_url || '';
+};
+
+const uploadSignatureFile_ = (obj) => {
+  if (obj.signatureCheck === 'upload' && obj.signatureImageDataUrl) {
+    return uploadFileToDrive({
+      dataUrl: obj.signatureImageDataUrl,
+      filetype: obj.signatureFiletype || 'image/png',
+      filename: obj.signatureFilename || 'signature.png'
+    });
+  }
+  return obj.signatureImageDataUrl || obj.signature_url || '';
+};
+
+const usernameExists_ = (username, exceptUserId) => {
+  const data = getRows_('Users');
+  const needle = String(username || '').trim().toLowerCase();
+  return data.slice(1).some(row =>
+    String(row[1] || '').trim().toLowerCase() === needle &&
+    String(row[0]) !== String(exceptUserId || '')
+  );
+};
+
+const registers = (obj) => {
+  try {
+    if (usernameExists_(obj.username)) return false;
+
+    const fullname = String(obj.fullname || '').trim();
+    if (!obj.firstName && fullname) {
+      obj.firstName = fullname.split(' ')[0] || '';
+      obj.lastName = fullname.split(' ').slice(1).join(' ') || '';
+    }
+
+    const userId = getNextId_('USR', 'USR-', 4, false);
+    const profileUrl = uploadProfileFile_(obj);
+    const signatureUrl = uploadSignatureFile_(obj);
+    getSheet_('Users').appendRow(userPayloadToRow_(
+      obj,
+      userId,
+      hashPassword(obj.password),
+      profileUrl,
+      signatureUrl,
+      todayText_()
+    ));
+    getSheet_('User_Roles').appendRow([userId, obj.role_id || obj.roleId || 'R04']);
+    syncUserRolesAndPermissions_();
+    return true;
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const addUser = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    if (usernameExists_(obj.username)) return { success: false, message: 'ชื่อผู้ใช้งานนี้มีในระบบแล้ว' };
+
+    const newId = getNextId_('USR', 'USR-', 4, false);
+    const profileUrl = uploadProfileFile_(obj);
+    const signatureUrl = uploadSignatureFile_(obj);
+    getSheet_('Users').appendRow(userPayloadToRow_(
+      obj,
+      newId,
+      hashPassword(obj.password || '123456'),
+      profileUrl,
+      signatureUrl,
+      todayText_()
+    ));
+    getSheet_('User_Roles').appendRow([newId, obj.role_id || obj.roleId || 'R04']);
+    syncUserRolesAndPermissions_();
+    return { success: true, id: newId };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updateUser = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const sheet = getSheet_('Users');
+    const rowIndex = findRowIndexByKey_(sheet, obj.key || obj.targetUserId);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบผู้ใช้งานนี้' };
+    if (usernameExists_(obj.username, obj.key || obj.targetUserId)) {
+      return { success: false, message: 'ชื่อผู้ใช้งานนี้มีในระบบแล้ว' };
+    }
+
+    const current = sheet.getRange(rowIndex, 1, 1, 13).getValues()[0];
+    const passwordHash = obj.password ? hashPassword(obj.password) : current[2];
+    const profileUrl = uploadProfileFile_(obj) || current[8];
+    const signatureUrl = uploadSignatureFile_(obj) || current[9];
+    const row = userPayloadToRow_(obj, current[0], passwordHash, profileUrl, signatureUrl, current[11]);
+    row[12] = current[12] || 'offline';
+    sheet.getRange(rowIndex, 1, 1, row.length).setValues([row]);
+    saveUserPrimaryRole_(current[0], obj.role_id || obj.roleId || 'R04');
+    syncUserRolesAndPermissions_();
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updateUserProfile = (obj) => {
+  try {
+    const sheet = getSheet_('Users');
+    const rowIndex = findRowIndexByKey_(sheet, obj.uid);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบผู้ใช้งานนี้' };
+
+    const current = sheet.getRange(rowIndex, 1, 1, 13).getValues()[0];
+    const passwordHash = obj.password ? hashPassword(obj.password) : current[2];
+    const profileUrl = uploadProfileFile_(obj) || current[8];
+    const signatureUrl = uploadSignatureFile_(obj) || current[9];
+
+    sheet.getRange(rowIndex, 2, 1, 9).setValues([[
+      obj.username || current[1],
+      passwordHash,
+      obj.email || current[3],
+      obj.firstname || obj.firstName || current[4],
+      obj.lastname || obj.lastName || current[5],
+      obj.department || current[6],
+      obj.positions || current[7],
+      profileUrl,
+      signatureUrl
+    ]]);
+
+    return {
+      success: true,
+      data: {
+        uiduser: current[0],
+        username: obj.username || current[1],
+        email: obj.email || current[3],
+        firstname: obj.firstname || obj.firstName || current[4],
+        lastname: obj.lastname || obj.lastName || current[5],
+        department: obj.department || current[6],
+        positions: obj.positions || current[7],
+        roleId: getUserRoleIds_(current[0], '')[0] || '',
+        imgUser: profileUrl,
+        sigUser: signatureUrl,
+        status: current[10],
+        action: current[12] || 'online'
+      }
+    };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const setUserStatus = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const sheet = getSheet_('Users');
+    const rowIndex = findRowIndexByKey_(sheet, obj.targetUserId);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบผู้ใช้งานนี้' };
+    sheet.getRange(rowIndex, 11).setValue(obj.status || 'inactive');
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const saveUserPrimaryRole_ = (userId, roleId) => {
+  const sheet = getSheet_('User_Roles');
+  const data = sheet.getDataRange().getValues();
+  let firstRow = -1;
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (String(data[i][0]) === String(userId)) {
+      if (firstRow < 0) {
+        firstRow = i + 1;
+      } else {
+        sheet.deleteRow(i + 1);
+      }
+    }
+  }
+  if (firstRow > -1) {
+    sheet.getRange(firstRow, 1, 1, 2).setValues([[userId, roleId]]);
+  } else {
+    sheet.appendRow([userId, roleId]);
+  }
+};
+
+const deleteUser = (obj) => setUserStatus({ userId: obj.userId, targetUserId: obj.targetUserId, status: 'inactive' });
+
+const sendForgotPassword = (username) => {
+  try {
+    const sheet = getSheet_('Users');
+    const data = sheet.getDataRange().getValues();
+    const needle = String(username || '').trim().toLowerCase();
+
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][1] || '').trim().toLowerCase() === needle) {
+        const email = data[i][3];
+        if (!email) return { success: false, message: 'บัญชีนี้ยังไม่มีอีเมล' };
+
+        const tempPassword = Utilities.getUuid().replace(/-/g, '').substring(0, 10);
+        sheet.getRange(i + 1, 3).setValue(hashPassword(tempPassword));
+        const settings = getSettingsData();
+        MailApp.sendEmail({
+          to: email,
+          subject: 'รหัสผ่านชั่วคราวสำหรับระบบ ' + (settings.nameEng || ''),
+          htmlBody: `<p>รหัสผ่านชั่วคราวของคุณคือ <b>${tempPassword}</b></p><p>กรุณาเข้าสู่ระบบและเปลี่ยนรหัสผ่านทันที</p>`
+        });
+        return { success: true };
+      }
+    }
+    return { success: false, message: 'ไม่พบชื่อผู้ใช้งานนี้ในระบบ' };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
