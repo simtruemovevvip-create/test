@@ -1,0 +1,27 @@
+<section id="page-approvals" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-circle-check text-brand-yellow"></i>รายการรออนุมัติ
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">เอกสารที่รอการตรวจสอบและอนุมัติ</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+      <div class="list-stat-card stat-yellow"><div><div id="approvalStatPending" class="list-stat-value">0</div><div class="list-stat-label">รออนุมัติ</div></div><i class="fa-solid fa-clock list-stat-icon"></i></div>
+      <div class="list-stat-card stat-purple"><div><div id="approvalStatQuotation" class="list-stat-value">0</div><div class="list-stat-label">ใบเสนอราคา</div></div><i class="fa-solid fa-file-signature list-stat-icon"></i></div>
+      <div class="list-stat-card stat-blue"><div><div id="approvalStatInvoice" class="list-stat-value">0</div><div class="list-stat-label">ใบแจ้งหนี้</div></div><i class="fa-solid fa-file-invoice-dollar list-stat-icon"></i></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="approvalPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[880px]">
+        <thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>ประเภท</th><th>วันที่</th><th>ยอดรวม</th><th>สถานะ</th></tr></thead>
+        <tbody id="approvalTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="approvalList" class="mobile-list md:hidden"></div>
+  </div>
+</section>
