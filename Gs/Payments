@@ -1,0 +1,122 @@
+const recordPayment = (obj) => {
+  try {
+    requireAction_(obj.userId, 'record_payment');
+    const invoice = getDocumentRow_(obj.invoice_doc_id);
+    if (!invoice) return { success: false, message: 'ไม่พบใบแจ้งหนี้' };
+    if (invoice.row[1] !== 'invoice') return { success: false, message: 'เอกสารนี้ไม่ใช่ใบแจ้งหนี้' };
+    if (invoice.row[16] === 'cancelled') return { success: false, message: 'ใบแจ้งหนี้ถูกยกเลิกแล้ว' };
+
+    const amount = asNumber_(obj.amount);
+    const currentPaid = asNumber_(invoice.row[14]);
+    const grandTotal = asNumber_(invoice.row[13]);
+    const currentBalance = Math.max(0, grandTotal - currentPaid);
+    if (amount <= 0) return { success: false, message: 'ยอดรับเงินต้องมากกว่า 0' };
+    if (amount > currentBalance) return { success: false, message: 'ยอดรับเงินมากกว่ายอดคงเหลือ' };
+
+    const paymentId = getNextId_('PAY', 'PAY-', 4, true);
+    const receiptNo = getNextId_('RC', 'RC-', 4, true);
+    const slipUrl = obj.slipFile ? uploadFileToDrive(obj.slipFile) : '';
+    const settings = getSettingsData();
+    const receiptDocId = receiptNo;
+    const newPaid = currentPaid + amount;
+    const newBalance = Math.max(0, grandTotal - newPaid);
+    const invoiceStatus = newBalance <= 0 ? 'paid' : 'partial';
+
+    getSheet_('Documents').appendRow([
+      receiptDocId,
+      'receipt',
+      receiptNo,
+      invoice.row[0],
+      invoice.row[4],
+      obj.payment_date || todayText_(),
+      '',
+      amount,
+      0,
+      0,
+      0,
+      0,
+      0,
+      amount,
+      amount,
+      0,
+      'issued',
+      obj.userId,
+      '',
+      '',
+      '',
+      '',
+      obj.note || '',
+      settings.receipt_note || '',
+      todayText_(),
+      nowText_()
+    ]);
+
+    getSheet_('Document_Items').appendRow([
+      getNextId_('ITEM', 'ITEM-', 5, false),
+      receiptDocId,
+      '',
+      'รับชำระเงินตามใบแจ้งหนี้ ' + invoice.row[2],
+      obj.payment_method || '',
+      1,
+      'ครั้ง',
+      amount,
+      0,
+      amount
+    ]);
+
+    getSheet_('Payments').appendRow([
+      paymentId,
+      paymentId,
+      invoice.row[0],
+      receiptDocId,
+      invoice.row[4],
+      obj.payment_date || todayText_(),
+      obj.payment_method || 'transfer',
+      amount,
+      slipUrl,
+      obj.userId,
+      obj.note || '',
+      'completed',
+      todayText_()
+    ]);
+
+    invoice.sheet.getRange(invoice.rowIndex, 15, 1, 3).setValues([[newPaid, newBalance, invoiceStatus]]);
+    invoice.sheet.getRange(invoice.rowIndex, 26).setValue(nowText_());
+
+    return { success: true, payment_id: paymentId, receipt_doc_id: receiptDocId, receipt_no: receiptNo };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const cancelPayment = (obj) => {
+  try {
+    requireAction_(obj.userId, 'cancel_doc');
+    const paymentSheet = getSheet_('Payments');
+    const paymentRow = findRowIndexByKey_(paymentSheet, obj.paymentId);
+    if (paymentRow < 0) return { success: false, message: 'ไม่พบรายการรับเงิน' };
+
+    const payment = paymentSheet.getRange(paymentRow, 1, 1, 13).getValues()[0];
+    if (payment[11] === 'cancelled') return { success: true };
+    const invoice = getDocumentRow_(payment[2]);
+    const receipt = getDocumentRow_(payment[3]);
+    const amount = asNumber_(payment[7]);
+
+    paymentSheet.getRange(paymentRow, 12).setValue('cancelled');
+    if (receipt) {
+      receipt.sheet.getRange(receipt.rowIndex, 17).setValue('cancelled');
+      receipt.sheet.getRange(receipt.rowIndex, 21, 1, 2).setValues([[obj.userId, nowText_()]]);
+    }
+    if (invoice) {
+      const newPaid = Math.max(0, asNumber_(invoice.row[14]) - amount);
+      const grandTotal = asNumber_(invoice.row[13]);
+      const newBalance = Math.max(0, grandTotal - newPaid);
+      const status = newPaid <= 0 ? 'unpaid' : (newBalance <= 0 ? 'paid' : 'partial');
+      invoice.sheet.getRange(invoice.rowIndex, 15, 1, 3).setValues([[newPaid, newBalance, status]]);
+      invoice.sheet.getRange(invoice.rowIndex, 26).setValue(nowText_());
+    }
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
