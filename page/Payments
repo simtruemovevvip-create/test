@@ -1,0 +1,61 @@
+<section id="page-payments" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-money-bill-transfer text-brand-green"></i>รับชำระเงิน
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">รับชำระเงิน แนบสลิป และออกใบเสร็จ</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-green),#34d399);box-shadow:0 4px 15px rgba(var(--bs-green-rgb),0.3)" onclick="openPaymentForm()">
+        <i class="fa-solid fa-plus text-sm"></i>รับชำระเงิน
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="paymentStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="paymentStatCompleted" class="list-stat-value">0</div><div class="list-stat-label">สำเร็จ</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="paymentStatCancelled" class="list-stat-value">0</div><div class="list-stat-label">ยกเลิก</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="paymentSearchInput" class="list-search-input" placeholder="ค้นหารายการรับเงิน..." oninput="pageState.payments.page=1; renderPayments()">
+      </div>
+      <input type="hidden" id="paymentStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="paymentStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="paymentPageStart">0</span> ถึง <span id="paymentPageEnd">0</span> จาก <span id="paymentPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[920px]">
+        <thead><tr><th>เลขรับเงิน</th><th>Invoice</th><th>Receipt</th><th>วันที่</th><th>ยอดเงิน</th><th>สถานะ</th></tr></thead>
+        <tbody id="paymentTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="paymentCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="paymentPageStart2">0</span> ถึง <span id="paymentPageEnd2">0</span> จาก <span id="paymentPageTotal2">0</span> รายการ</div>
+      <div id="paymentPagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<div id="paymentSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div class="drawer-title">รับชำระเงิน</div><div class="drawer-subtitle">บันทึกยอดรับเงินและสร้างใบเสร็จอัตโนมัติ</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="paymentForm" onsubmit="event.preventDefault(); submitPaymentForm();">
+    <div class="drawer-body">
+      <label class="block"><span class="text-xs font-semibold">ใบแจ้งหนี้</span><select id="paymentInvoice" class="input-base mt-1" required onchange="fillPaymentInvoiceBalance()"></select></label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">วันที่รับเงิน</span><input id="paymentDate" class="input-base mt-1" placeholder="เช่น 20/5/2026"></label>
+        <label><span class="text-xs font-semibold">วิธีชำระเงิน</span><select id="paymentMethod" class="input-base mt-1"><option value="transfer">transfer</option><option value="cash">cash</option><option value="cheque">cheque</option><option value="credit_card">credit_card</option></select></label>
+        <label><span class="text-xs font-semibold">ยอดคงเหลือ</span><input id="paymentBalance" class="input-base mt-1" placeholder="ระบบคำนวณจากใบแจ้งหนี้" readonly></label>
+        <label><span class="text-xs font-semibold">ยอดรับเงิน</span><input id="paymentAmount" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 15000.00" required></label>
+      </div>
+      <label class="block"><span class="text-xs font-semibold">สลิป/หลักฐาน</span><input id="paymentSlip" type="file" accept="image/*,application/pdf" class="input-base mt-1"></label>
+      <label class="block"><span class="text-xs font-semibold">หมายเหตุ</span><textarea id="paymentNote" class="input-base mt-1 min-h-[90px]" placeholder="บันทึกรายละเอียดการรับเงิน เลขอ้างอิง หรือหมายเหตุอื่น ๆ"></textarea></label>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
