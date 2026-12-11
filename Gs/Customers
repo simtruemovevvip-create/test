@@ -1,0 +1,66 @@
+const addCustomer = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_customers');
+    const sheet = getSheet_('Customers');
+    const data = sheet.getDataRange().getValues();
+    const duplicate = data.slice(1).some(row =>
+      row[3] && obj.tax_id && String(row[3]) === String(obj.tax_id)
+    );
+    if (duplicate) return { success: false, message: 'เลขผู้เสียภาษีนี้มีในระบบแล้ว' };
+
+    const id = getNextId_('CUS', 'CUS-', 4, false);
+    sheet.appendRow([
+      id,
+      obj.customer_type || 'company',
+      obj.customer_name || '',
+      obj.tax_id || '',
+      obj.phone || '',
+      obj.email || '',
+      obj.address || '',
+      obj.contact_name || '',
+      obj.note || '',
+      obj.status || 'active',
+      todayText_()
+    ]);
+    return { success: true, id };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updateCustomer = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_customers');
+    const sheet = getSheet_('Customers');
+    const rowIndex = findRowIndexByKey_(sheet, obj.customer_id || obj.key);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบลูกค้านี้' };
+    sheet.getRange(rowIndex, 2, 1, 10).setValues([[
+      obj.customer_type || 'company',
+      obj.customer_name || '',
+      obj.tax_id || '',
+      obj.phone || '',
+      obj.email || '',
+      obj.address || '',
+      obj.contact_name || '',
+      obj.note || '',
+      obj.status || 'active',
+      sheet.getRange(rowIndex, 11).getValue() || todayText_()
+    ]]);
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const deleteCustomer = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_customers');
+    const sheet = getSheet_('Customers');
+    const rowIndex = findRowIndexByKey_(sheet, obj.customerId);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบลูกค้านี้' };
+    sheet.getRange(rowIndex, 10).setValue('inactive');
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
