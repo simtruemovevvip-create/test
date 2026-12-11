@@ -1,0 +1,64 @@
+<section id="page-customers" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-users text-brand-blue"></i>ลูกค้า
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการข้อมูลลูกค้าและผู้ติดต่อทั้งหมด</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-blue),#60a5fa);box-shadow:0 4px 15px rgba(var(--bs-blue-rgb),0.3)" onclick="openCustomerForm()">
+        <i class="fa-solid fa-plus text-sm"></i>เพิ่มลูกค้า
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="customerStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="customerStatActive" class="list-stat-value">0</div><div class="list-stat-label">ใช้งาน</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="customerStatInactive" class="list-stat-value">0</div><div class="list-stat-label">ปิดใช้งาน</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="customerSearchInput" class="list-search-input" placeholder="ค้นหาลูกค้า..." oninput="pageState.customers.page=1; renderCustomers()">
+      </div>
+      <input type="hidden" id="customerStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="customerStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="customerPageStart">0</span> ถึง <span id="customerPageEnd">0</span> จาก <span id="customerPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[900px]">
+        <thead><tr><th>รหัส</th><th>ลูกค้า</th><th>ติดต่อ</th><th>สถานะ</th><th>ข้อมูลเพิ่มเติม</th></tr></thead>
+        <tbody id="customerTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="customerCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="customerPageStart2">0</span> ถึง <span id="customerPageEnd2">0</span> จาก <span id="customerPageTotal2">0</span> รายการ</div>
+      <div id="customerPagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<div id="customerSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="customerSheetTitle" class="drawer-title">เพิ่มลูกค้า</div><div class="drawer-subtitle">ข้อมูลลูกค้าและผู้ติดต่อ</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="customerForm" onsubmit="event.preventDefault(); submitCustomerForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="customerId">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">ประเภท</span><select id="customerType" class="input-base mt-1"><option value="company">company</option><option value="person">person</option></select></label>
+        <label><span class="text-xs font-semibold">สถานะ</span><select id="customerStatus" class="input-base mt-1"><option value="active">active</option><option value="inactive">inactive</option></select></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">ชื่อลูกค้า</span><input id="customerName" class="input-base mt-1" placeholder="เช่น บริษัท เอพิค โค้ดดิ้ง จำกัด" required></label>
+        <label><span class="text-xs font-semibold">เลขผู้เสียภาษี</span><input id="customerTaxId" class="input-base mt-1" placeholder="เช่น 0105559000000"></label>
+        <label><span class="text-xs font-semibold">เบอร์โทร</span><input id="customerPhone" class="input-base mt-1" placeholder="เช่น 0812345678"></label>
+        <label><span class="text-xs font-semibold">อีเมล</span><input id="customerEmail" type="email" class="input-base mt-1" placeholder="เช่น customer@example.com"></label>
+        <label><span class="text-xs font-semibold">ผู้ติดต่อ</span><input id="customerContact" class="input-base mt-1" placeholder="ชื่อผู้ประสานงาน"></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">ที่อยู่</span><textarea id="customerAddress" class="input-base mt-1 min-h-[90px]" placeholder="กรอกที่อยู่สำหรับออกเอกสารและใบกำกับภาษี"></textarea></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">หมายเหตุ</span><textarea id="customerNote" class="input-base mt-1 min-h-[80px]" placeholder="บันทึกเงื่อนไขเพิ่มเติมหรือข้อมูลที่ต้องแจ้งทีมขาย"></textarea></label>
+      </div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
