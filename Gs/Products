@@ -1,0 +1,55 @@
+const addProduct = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_products');
+    const id = getNextId_('PD', 'PD-', 4, false);
+    getSheet_('Products').appendRow([
+      id,
+      obj.product_type || 'service',
+      obj.product_name || '',
+      obj.description || '',
+      obj.unit || '',
+      asNumber_(obj.price),
+      asNumber_(obj.cost_price),
+      obj.status || 'active',
+      todayText_()
+    ]);
+    return { success: true, id };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updateProduct = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_products');
+    const sheet = getSheet_('Products');
+    const rowIndex = findRowIndexByKey_(sheet, obj.product_id || obj.key);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบสินค้า/บริการนี้' };
+    sheet.getRange(rowIndex, 2, 1, 8).setValues([[
+      obj.product_type || 'service',
+      obj.product_name || '',
+      obj.description || '',
+      obj.unit || '',
+      asNumber_(obj.price),
+      asNumber_(obj.cost_price),
+      obj.status || 'active',
+      sheet.getRange(rowIndex, 9).getValue() || todayText_()
+    ]]);
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const deleteProduct = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_products');
+    const sheet = getSheet_('Products');
+    const rowIndex = findRowIndexByKey_(sheet, obj.productId);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบสินค้า/บริการนี้' };
+    sheet.getRange(rowIndex, 8).setValue('inactive');
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
