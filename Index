@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <?!= include('css') ?>
+  <script src="https://code.jquery.com/jquery-3.7.1.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+  <script>
+    const decodeApiConfig = (value) => {
+      const binary = atob(value || '');
+      const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+      return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    };
+    window.apiConfig = decodeApiConfig('<?!= apiConfig ?>');
+    var apiConfig = window.apiConfig;
+  </script>
+</head>
+<body class="font-prompt antialiased">
+  <section id="pageformLogin">
+    <?!= include('page/FormLogin') ?>
+  </section>
+
+  <section id="dashboardPage" style="display:none">
+    <?!= include('page/Navbar') ?>
+    <?!= include('page/Sidebar') ?>
+    <main id="mainContent" class="transition-all duration-300 pt-[100px] pb-[100px] px-4 lg:px-6 overflow-y-auto h-screen">
+      <?!= include('page/Dashboard') ?>
+      <?!= include('page/Customers') ?>
+      <?!= include('page/Products') ?>
+      <?!= include('page/Documents') ?>
+      <?!= include('page/Payments') ?>
+      <?!= include('page/Approvals') ?>
+      <?!= include('page/Users') ?>
+      <?!= include('page/Departments') ?>
+      <?!= include('page/Positions') ?>
+      <?!= include('page/Reports') ?>
+      <?!= include('page/Settings') ?>
+    </main>
+  </section>
+
+  <?!= include('page/ChangeProfile') ?>
+  <?!= include('page/Modal') ?>
+  <?!= include('page/Toast') ?>
+  <?!= include('page/Loaders') ?>
+  <?!= include('api/JavaScript') ?>
+  <?!= include('JavaScript') ?>
+</body>
+</html>
