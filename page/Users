@@ -1,0 +1,96 @@
+<section id="page-users" class="page-section hidden">
+  <div class="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-4">
+    <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+            <i class="fa-solid fa-users-gear text-brand-blue"></i>ผู้ใช้งาน
+          </h2>
+          <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการผู้ใช้ ฝ่าย ตำแหน่ง และสิทธิ์เข้าใช้งาน</p>
+        </div>
+        <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-blue),#60a5fa);box-shadow:0 4px 15px rgba(var(--bs-blue-rgb),0.3)" onclick="openUserForm()">
+          <i class="fa-solid fa-plus text-sm"></i>เพิ่มผู้ใช้
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+        <div class="list-stat-card stat-blue"><div><div id="userStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+        <div class="list-stat-card stat-green"><div><div id="userStatActive" class="list-stat-value">0</div><div class="list-stat-label">ใช้งาน</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+        <div class="list-stat-card stat-red"><div><div id="userStatInactive" class="list-stat-value">0</div><div class="list-stat-label">ปิดใช้งาน</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+      </div>
+
+      <div class="flex flex-col gap-4 mb-4 w-full">
+        <div class="list-search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input id="userSearchInput" class="list-search-input" placeholder="ค้นหาผู้ใช้งาน..." oninput="pageState.users.page=1; renderUsers()">
+        </div>
+        <input type="hidden" id="userStatusFilter" value="">
+        <div class="flex flex-wrap gap-2 w-full" id="userStatusFilterBtns"></div>
+      </div>
+
+      <div class="list-count">แสดง <span id="userPageStart">0</span> ถึง <span id="userPageEnd">0</span> จาก <span id="userPageTotal">0</span> รายการ</div>
+      <div class="list-table-wrap hidden md:block">
+        <table class="list-table min-w-[760px]">
+          <thead><tr><th>รหัส</th><th>ชื่อ</th><th>Role</th><th>สถานะ</th><th>ข้อมูล</th></tr></thead>
+          <tbody id="userTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+        </table>
+      </div>
+      <div id="userCardBody" class="mobile-list md:hidden"></div>
+      <div class="list-footer">
+        <div class="list-count mb-0">แสดง <span id="userPageStart2">0</span> ถึง <span id="userPageEnd2">0</span> จาก <span id="userPageTotal2">0</span> รายการ</div>
+        <div id="userPagination" class="list-pagination"></div>
+      </div>
+    </div>
+    <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+            <i class="fa-solid fa-user-shield text-brand-purple"></i>บทบาท
+          </h2>
+          <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">สิทธิ์ตามบทบาทของระบบเอกสารขาย</p>
+        </div>
+        <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-purple),#8b7cf6);box-shadow:0 4px 15px rgba(var(--bs-purple-rgb),0.3)" onclick="openRoleForm()">
+          <i class="fa-solid fa-plus text-sm"></i>เพิ่ม Role
+        </button>
+      </div>
+      <div id="roleList" class="mobile-list"></div>
+    </div>
+  </div>
+</section>
+
+<div id="userSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="userSheetTitle" class="drawer-title">เพิ่มผู้ใช้</div><div class="drawer-subtitle">บัญชีผู้ใช้งานและสิทธิ์</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="userForm" onsubmit="event.preventDefault(); submitUserForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="userTargetId">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">Username</span><input id="userUsername" class="input-base mt-1" placeholder="เช่น sale01" required></label>
+        <label><span class="text-xs font-semibold">Password</span><input id="userPassword" type="password" class="input-base mt-1" placeholder="เว้นว่างถ้าไม่เปลี่ยน"></label>
+        <label><span class="text-xs font-semibold">ชื่อ</span><input id="userFirstName" class="input-base mt-1" placeholder="ชื่อจริงผู้ใช้งาน" required></label>
+        <label><span class="text-xs font-semibold">นามสกุล</span><input id="userLastName" class="input-base mt-1" placeholder="นามสกุลผู้ใช้งาน" required></label>
+        <label><span class="text-xs font-semibold">อีเมล</span><input id="userEmail" type="email" class="input-base mt-1" placeholder="เช่น user@example.com"></label>
+        <label><span class="text-xs font-semibold">Role</span><select id="userRole" class="input-base mt-1"></select></label>
+        <label><span class="text-xs font-semibold">ฝ่าย</span><select id="userDepartment" class="input-base mt-1"></select></label>
+        <label><span class="text-xs font-semibold">ตำแหน่ง</span><select id="userPosition" class="input-base mt-1"></select></label>
+        <label><span class="text-xs font-semibold">สถานะ</span><select id="userStatus" class="input-base mt-1"><option value="active">active</option><option value="inactive">inactive</option></select></label>
+      </div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
+
+<div id="roleSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="roleSheetTitle" class="drawer-title">เพิ่ม Role</div><div class="drawer-subtitle">กำหนดสิทธิ์ที่จำเป็นกับเอกสารขาย</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="roleForm" onsubmit="event.preventDefault(); submitRoleForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="roleId">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">Role name</span><input id="roleName" class="input-base mt-1" placeholder="เช่น Sales Manager" required></label>
+        <label><span class="text-xs font-semibold">สถานะ</span><select id="roleStatus" class="input-base mt-1"><option value="active">active</option><option value="inactive">inactive</option></select></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">คำอธิบาย</span><textarea id="roleDesc" class="input-base mt-1 min-h-[80px]" placeholder="อธิบายหน้าที่และสิทธิ์โดยรวมของ Role นี้"></textarea></label>
+      </div>
+      <div id="roleActionChecks" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
