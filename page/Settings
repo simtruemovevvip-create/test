@@ -1,0 +1,9 @@
+<section id="page-settings" class="page-section hidden">
+  <div class="card-box theme-sidebar p-5">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div><h2 class="text-xl font-bold flex items-center gap-2"><i class="fa-solid fa-sliders text-brand-blue"></i>Settings</h2><p class="text-sm text-gray-500">ตั้งค่า main/config, API และข้อมูลบริษัท</p></div>
+      <button class="btn-sm btn-primary" onclick="submitSettingsForm()"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button>
+    </div>
+    <form id="settingsForm" class="grid grid-cols-1 md:grid-cols-2 gap-4"></form>
+  </div>
+</secti
