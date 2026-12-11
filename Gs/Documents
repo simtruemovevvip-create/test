@@ -1,0 +1,261 @@
+const DOCUMENT_PREFIX = {
+  quotation: { counter: 'QT', prefix: 'QT-' },
+  invoice: { counter: 'INV', prefix: 'INV-' },
+  receipt: { counter: 'RC', prefix: 'RC-' }
+};
+
+const calculateDocumentTotals_ = (items, discount, vatRate, whtRate) => {
+  const subtotal = (items || []).reduce((sum, item) => {
+    const qty = asNumber_(item.qty);
+    const price = asNumber_(item.price);
+    const itemDiscount = asNumber_(item.discount);
+    const total = Math.max(0, qty * price - itemDiscount);
+    item.total = total;
+    return sum + total;
+  }, 0);
+  const docDiscount = asNumber_(discount);
+  const taxable = Math.max(0, subtotal - docDiscount);
+  const vatAmount = taxable * asNumber_(vatRate) / 100;
+  const whtAmount = taxable * asNumber_(whtRate) / 100;
+  const grandTotal = taxable + vatAmount - whtAmount;
+  return { subtotal, discount: docDiscount, vatAmount, whtAmount, grandTotal };
+};
+
+const appendDocumentItems_ = (docId, items) => {
+  const sheet = getSheet_('Document_Items');
+  (items || []).forEach(item => {
+    sheet.appendRow([
+      getNextId_('ITEM', 'ITEM-', 5, false),
+      docId,
+      item.product_id || '',
+      item.item_name || '',
+      item.description || '',
+      asNumber_(item.qty),
+      item.unit || '',
+      asNumber_(item.price),
+      asNumber_(item.discount),
+      asNumber_(item.total)
+    ]);
+  });
+};
+
+const deleteDocumentItems_ = (docId) => {
+  const sheet = getSheet_('Document_Items');
+  const data = sheet.getDataRange().getValues();
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (String(data[i][1]) === String(docId)) sheet.deleteRow(i + 1);
+  }
+};
+
+const getDocumentRow_ = (docId) => {
+  const sheet = getSheet_('Documents');
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0]) === String(docId)) {
+      return { sheet, rowIndex: i + 1, row: data[i] };
+    }
+  }
+  return null;
+};
+
+const documentEditGuard_ = (row) => {
+  const type = row[1];
+  const status = row[16];
+  if (type === 'receipt') throw new Error('ใบเสร็จที่ออกแล้วไม่ควรแก้ไข ให้ยกเลิกแทน');
+  if (type === 'quotation' && !['draft', 'rejected'].includes(String(status))) {
+    throw new Error('ใบเสนอราคาสถานะนี้แก้ไขรายการไม่ได้');
+  }
+  if (type === 'invoice' && (String(status) === 'paid' || asNumber_(row[14]) > 0)) {
+    throw new Error('ใบแจ้งหนี้ที่มีการรับเงินแล้วห้ามแก้ไขยอดเงิน');
+  }
+  if (type === 'invoice' && !['unpaid', 'draft'].includes(String(status))) {
+    throw new Error('ใบแจ้งหนี้สถานะนี้แก้ไขไม่ได้');
+  }
+};
+
+const saveDocument = (obj) => {
+  try {
+    const docType = obj.doc_type || 'quotation';
+    requireAction_(obj.userId, docType === 'invoice' ? 'create_invoice' : 'create_quote');
+    if (!obj.customer_id) return { success: false, message: 'กรุณาเลือกลูกค้า' };
+    if (!Array.isArray(obj.items) || obj.items.length === 0) return { success: false, message: 'กรุณาเพิ่มรายการสินค้า/บริการ' };
+
+    const settings = getSettingsData();
+    const totals = calculateDocumentTotals_(
+      obj.items,
+      obj.discount,
+      obj.vat_rate ?? settings.default_vat,
+      obj.wht_rate ?? settings.default_wht
+    );
+    const sheet = getSheet_('Documents');
+    const existing = obj.doc_id ? getDocumentRow_(obj.doc_id) : null;
+    let docId = obj.doc_id || '';
+    let docNo = obj.doc_no || '';
+    let createdAt = todayText_();
+    let paidAmount = 0;
+    let status = obj.status || (docType === 'invoice' ? 'unpaid' : 'draft');
+
+    if (existing) {
+      documentEditGuard_(existing.row);
+      docId = existing.row[0];
+      docNo = existing.row[2];
+      createdAt = existing.row[24];
+      paidAmount = asNumber_(existing.row[14]);
+      status = existing.row[16];
+      deleteDocumentItems_(docId);
+    } else {
+      const pattern = DOCUMENT_PREFIX[docType];
+      docNo = getNextId_(pattern.counter, pattern.prefix, 4, true);
+      docId = docNo;
+    }
+
+    const balance = Math.max(0, totals.grandTotal - paidAmount);
+    const row = [
+      docId,
+      docType,
+      docNo,
+      obj.ref_doc_id || '',
+      obj.customer_id,
+      obj.doc_date || todayText_(),
+      obj.due_date || '',
+      totals.subtotal,
+      totals.discount,
+      asNumber_(obj.vat_rate ?? settings.default_vat),
+      totals.vatAmount,
+      asNumber_(obj.wht_rate ?? settings.default_wht),
+      totals.whtAmount,
+      totals.grandTotal,
+      paidAmount,
+      balance,
+      status,
+      obj.userId || '',
+      existing ? existing.row[18] : '',
+      existing ? existing.row[19] : '',
+      existing ? existing.row[20] : '',
+      existing ? existing.row[21] : '',
+      obj.note || '',
+      obj.terms || (docType === 'invoice' ? settings.invoice_terms : settings.quote_terms),
+      createdAt,
+      nowText_()
+    ];
+
+    if (existing) {
+      sheet.getRange(existing.rowIndex, 1, 1, row.length).setValues([row]);
+    } else {
+      sheet.appendRow(row);
+    }
+    appendDocumentItems_(docId, obj.items);
+    return { success: true, id: docId, doc_no: docNo };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const submitQuotation = (obj) => {
+  try {
+    requireAction_(obj.userId, 'submit_quote');
+    const found = getDocumentRow_(obj.docId);
+    if (!found) return { success: false, message: 'ไม่พบใบเสนอราคา' };
+    if (found.row[1] !== 'quotation') return { success: false, message: 'เอกสารนี้ไม่ใช่ใบเสนอราคา' };
+    if (!['draft', 'rejected'].includes(String(found.row[16]))) return { success: false, message: 'สถานะนี้ส่งอนุมัติไม่ได้' };
+    found.sheet.getRange(found.rowIndex, 17).setValue('pending_approval');
+    found.sheet.getRange(found.rowIndex, 26).setValue(nowText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const approveDocument = (obj) => {
+  try {
+    const found = getDocumentRow_(obj.docId);
+    if (!found) return { success: false, message: 'ไม่พบเอกสาร' };
+    const type = found.row[1];
+    requireAction_(obj.userId, type === 'invoice' ? 'approve_invoice' : 'approve_quote');
+    if (type === 'quotation' && String(found.row[16]) !== 'pending_approval') {
+      return { success: false, message: 'ใบเสนอราคานี้ยังไม่ได้ส่งขออนุมัติ' };
+    }
+    const status = type === 'quotation' ? 'approved' : 'unpaid';
+    found.sheet.getRange(found.rowIndex, 17, 1, 4).setValues([[status, found.row[17], obj.userId, nowText_()]]);
+    found.sheet.getRange(found.rowIndex, 26).setValue(nowText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const rejectDocument = (obj) => {
+  try {
+    const found = getDocumentRow_(obj.docId);
+    if (!found) return { success: false, message: 'ไม่พบเอกสาร' };
+    requireAction_(obj.userId, found.row[1] === 'invoice' ? 'approve_invoice' : 'approve_quote');
+    found.sheet.getRange(found.rowIndex, 17, 1, 4).setValues([['rejected', found.row[17], obj.userId, nowText_()]]);
+    found.sheet.getRange(found.rowIndex, 23).setValue(obj.note || found.row[22]);
+    found.sheet.getRange(found.rowIndex, 26).setValue(nowText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const convertQuotationToInvoice = (obj) => {
+  try {
+    requireAction_(obj.userId, 'convert_quote');
+    const found = getDocumentRow_(obj.docId);
+    if (!found) return { success: false, message: 'ไม่พบใบเสนอราคา' };
+    if (found.row[1] !== 'quotation' || found.row[16] !== 'approved') {
+      return { success: false, message: 'แปลงเป็นใบแจ้งหนี้ได้เฉพาะใบเสนอราคาที่อนุมัติแล้ว' };
+    }
+
+    const items = getRows_('Document_Items')
+      .slice(1)
+      .filter(row => String(row[1]) === String(obj.docId))
+      .map(row => ({
+        product_id: row[2],
+        item_name: row[3],
+        description: row[4],
+        qty: row[5],
+        unit: row[6],
+        price: row[7],
+        discount: row[8],
+        total: row[9]
+      }));
+
+    const result = saveDocument({
+      userId: obj.userId,
+      doc_type: 'invoice',
+      ref_doc_id: obj.docId,
+      customer_id: found.row[4],
+      doc_date: todayText_(),
+      due_date: obj.due_date || '',
+      discount: found.row[8],
+      vat_rate: found.row[9],
+      wht_rate: found.row[11],
+      note: found.row[22],
+      terms: getSettingsData().invoice_terms,
+      items
+    });
+    if (!result.success) return result;
+
+    found.sheet.getRange(found.rowIndex, 17).setValue('converted');
+    found.sheet.getRange(found.rowIndex, 26).setValue(nowText_());
+    return { success: true, invoice_doc_id: result.id, invoice_no: result.doc_no };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const cancelDocument = (obj) => {
+  try {
+    requireAction_(obj.userId, 'cancel_doc');
+    const found = getDocumentRow_(obj.docId);
+    if (!found) return { success: false, message: 'ไม่พบเอกสาร' };
+    found.sheet.getRange(found.rowIndex, 17).setValue('cancelled');
+    found.sheet.getRange(found.rowIndex, 21, 1, 2).setValues([[obj.userId, nowText_()]]);
+    found.sheet.getRange(found.rowIndex, 23).setValue(obj.note || found.row[22]);
+    found.sheet.getRange(found.rowIndex, 26).setValue(nowText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
