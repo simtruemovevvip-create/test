@@ -1,0 +1,21 @@
+<section id="page-dashboard" class="page-section">
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
+    <div class="card-box theme-sidebar p-5"><p class="text-xs text-gray-500">ลูกค้าทั้งหมด</p><h3 id="dashTotalCustomers" class="text-3xl font-bold mt-2">0</h3></div>
+    <div class="card-box theme-sidebar p-5"><p class="text-xs text-gray-500">สินค้า/บริการ</p><h3 id="dashTotalProducts" class="text-3xl font-bold mt-2">0</h3></div>
+    <div class="card-box theme-sidebar p-5"><p class="text-xs text-gray-500">ยอดค้างชำระ</p><h3 id="dashOutstanding" class="text-3xl font-bold mt-2">0.00</h3></div>
+    <div class="card-box theme-sidebar p-5"><p class="text-xs text-gray-500">รออนุมัติ</p><h3 id="dashPendingApproval" class="text-3xl font-bold mt-2">0</h3></div>
+  </div>
+  <div class="grid grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-4">
+    <div class="card-box theme-sidebar list-panel p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-bold text-lg">เอกสารล่าสุด</h2>
+        <button class="btn-sm btn-primary" onclick="openDocumentForm('quotation')"><i class="fa-solid fa-plus"></i>ใบเสนอราคา</button>
+      </div>
+      <div id="dashRecentDocs" class="mobile-list"></div>
+    </div>
+    <div class="card-box theme-sidebar list-panel p-5 sm:p-6 shadow-sm border border-gray-100 dark:border-gray-800">
+      <h2 class="font-bold text-lg mb-4">สถานะเอกสาร</h2>
+      <div id="dashStatusSummary" class="space-y-3"></div>
+    </div>
+  </div>
+</section>
