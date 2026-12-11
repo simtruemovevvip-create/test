@@ -1,0 +1,57 @@
+<section id="page-departments" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-building-user text-brand-purple"></i>ฝ่าย
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการฝ่ายสำหรับผูกกับผู้ใช้งานในระบบ</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-purple),#8b7cf6);box-shadow:0 4px 15px rgba(var(--bs-purple-rgb),0.3)" onclick="openDepartmentForm()">
+        <i class="fa-solid fa-plus text-sm"></i>เพิ่มฝ่าย
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="departmentStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="departmentStatActive" class="list-stat-value">0</div><div class="list-stat-label">ใช้งาน</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="departmentStatInactive" class="list-stat-value">0</div><div class="list-stat-label">ปิดใช้งาน</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="departmentSearchInput" class="list-search-input" placeholder="ค้นหาฝ่าย..." oninput="pageState.departments.page=1; renderDepartments()">
+      </div>
+      <input type="hidden" id="departmentStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="departmentStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="departmentPageStart">0</span> ถึง <span id="departmentPageEnd">0</span> จาก <span id="departmentPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[720px]">
+        <thead><tr><th>รหัส</th><th>ชื่อฝ่าย</th><th>สถานะ</th><th>วันที่สร้าง</th></tr></thead>
+        <tbody id="departmentTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="departmentCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="departmentPageStart2">0</span> ถึง <span id="departmentPageEnd2">0</span> จาก <span id="departmentPageTotal2">0</span> รายการ</div>
+      <div id="departmentPagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<div id="departmentSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="departmentSheetTitle" class="drawer-title">เพิ่มฝ่าย</div><div class="drawer-subtitle">ข้อมูลฝ่ายของผู้ใช้งาน</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="departmentForm" onsubmit="event.preventDefault(); submitDepartmentForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="departmentId">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">ชื่อฝ่าย</span><input id="departmentName" class="input-base mt-1" placeholder="เช่น ฝ่ายขาย" required></label>
+        <label><span class="text-xs font-semibold">สถานะ</span><select id="departmentStatus" class="input-base mt-1"><option value="active">active</option><option value="inactive">inactive</option></select></label>
+      </div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
