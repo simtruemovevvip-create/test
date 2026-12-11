@@ -1,0 +1,62 @@
+<section id="page-products" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-box-open text-brand-green"></i>สินค้า/บริการ
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการสินค้า ราคา ต้นทุน และสถานะการใช้งาน</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-green),#34d399);box-shadow:0 4px 15px rgba(var(--bs-green-rgb),0.3)" onclick="openProductForm()">
+        <i class="fa-solid fa-plus text-sm"></i>เพิ่มสินค้า/บริการ
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="productStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="productStatActive" class="list-stat-value">0</div><div class="list-stat-label">ใช้งาน</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="productStatInactive" class="list-stat-value">0</div><div class="list-stat-label">ปิดใช้งาน</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="productSearchInput" class="list-search-input" placeholder="ค้นหาสินค้า/บริการ..." oninput="pageState.products.page=1; renderProducts()">
+      </div>
+      <input type="hidden" id="productStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="productStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="productPageStart">0</span> ถึง <span id="productPageEnd">0</span> จาก <span id="productPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[850px]">
+        <thead><tr><th>รหัส</th><th>ชื่อ</th><th>ราคา</th><th>สถานะ</th><th>ข้อมูลเพิ่มเติม</th></tr></thead>
+        <tbody id="productTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="productCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="productPageStart2">0</span> ถึง <span id="productPageEnd2">0</span> จาก <span id="productPageTotal2">0</span> รายการ</div>
+      <div id="productPagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<div id="productSheet" class="drawer drawer-lg" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="productSheetTitle" class="drawer-title">เพิ่มสินค้า/บริการ</div><div class="drawer-subtitle">ข้อมูลสินค้า ราคา และต้นทุน</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="productForm" onsubmit="event.preventDefault(); submitProductForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="productId">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">ประเภท</span><select id="productType" class="input-base mt-1"><option value="service">service</option><option value="product">product</option></select></label>
+        <label><span class="text-xs font-semibold">สถานะ</span><select id="productStatus" class="input-base mt-1"><option value="active">active</option><option value="inactive">inactive</option></select></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">ชื่อสินค้า/บริการ</span><input id="productName" class="input-base mt-1" placeholder="เช่น ค่าบริการออกแบบระบบ" required></label>
+        <label><span class="text-xs font-semibold">หน่วย</span><input id="productUnit" class="input-base mt-1" placeholder="ชิ้น, งาน, เดือน"></label>
+        <label><span class="text-xs font-semibold">ราคาขาย</span><input id="productPrice" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 15000.00"></label>
+        <label><span class="text-xs font-semibold">ต้นทุน</span><input id="productCost" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 9000.00"></label>
+        <label class="sm:col-span-2"><span class="text-xs font-semibold">รายละเอียด</span><textarea id="productDesc" class="input-base mt-1 min-h-[100px]" placeholder="อธิบายรายละเอียดสินค้า/บริการ เงื่อนไข หรือขอบเขตงาน"></textarea></label>
+      </div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
