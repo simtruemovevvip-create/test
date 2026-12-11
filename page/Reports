@@ -1,0 +1,72 @@
+<section id="page-reports" class="page-section hidden">
+  <div class="space-y-4">
+    <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+            <i class="fa-solid fa-chart-line text-brand-blue"></i>รายงาน
+          </h2>
+          <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">สรุปยอดขาย การรับชำระ และสถานะเอกสาร <span id="reportRangeLabel" class="font-semibold text-brand-blue"></span></p>
+        </div>
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div id="reportRangeBtns" class="flex flex-wrap gap-2"></div>
+          <button class="btn-sm btn-primary" onclick="renderReports()"><i class="fa-solid fa-rotate"></i>รีเฟรช</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="list-stat-card stat-blue"><div><div id="reportTotalSales" class="list-stat-value">0.00</div><div class="list-stat-label">ยอดเอกสารรวม</div></div><i class="fa-solid fa-file-invoice-dollar list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="reportPaidAmount" class="list-stat-value">0.00</div><div class="list-stat-label">รับชำระแล้ว</div></div><i class="fa-solid fa-money-bill-transfer list-stat-icon"></i></div>
+      <div class="list-stat-card stat-yellow"><div><div id="reportOutstandingAmount" class="list-stat-value">0.00</div><div class="list-stat-label">ค้างชำระ</div></div><i class="fa-solid fa-hourglass-half list-stat-icon"></i></div>
+      <div class="list-stat-card stat-purple"><div><div id="reportPendingDocs" class="list-stat-value">0</div><div class="list-stat-label">รออนุมัติ</div></div><i class="fa-solid fa-clock list-stat-icon"></i></div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-[1.35fr_0.65fr] gap-4">
+      <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+        <div class="flex items-center justify-between gap-3 mb-4">
+          <h3 class="font-bold text-lg">ยอดเอกสารและรับชำระ</h3>
+          <span class="text-xs text-slate-400">ตามวันที่เอกสาร/วันที่รับเงิน</span>
+        </div>
+        <div id="reportRevenueChart" class="report-chart"></div>
+      </div>
+      <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+        <h3 class="font-bold text-lg mb-4">สัดส่วนสถานะ</h3>
+        <div id="reportStatusChart" class="report-chart"></div>
+      </div>
+    </div>
+
+    <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h3 class="font-bold text-lg">ลูกค้ามูลค่าสูงสุด</h3>
+        <span class="text-xs text-slate-400">คำนวณจากใบแจ้งหนี้</span>
+      </div>
+      <div id="reportCustomerChart" class="report-chart"></div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-4">
+      <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+        <h3 class="font-bold text-lg mb-4">สถานะเอกสาร</h3>
+        <div id="reportStatusSummary" class="space-y-3"></div>
+      </div>
+      <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+        <h3 class="font-bold text-lg mb-4">ลูกค้ามูลค่าสูงสุด</h3>
+        <div id="reportTopCustomers" class="mobile-list"></div>
+      </div>
+    </div>
+
+    <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h3 class="font-bold text-lg">รับชำระล่าสุด</h3>
+        <span class="text-xs text-slate-400">แสดง 10 รายการล่าสุด</span>
+      </div>
+      <div class="list-table-wrap hidden md:block">
+        <table class="list-table min-w-[820px]">
+          <thead><tr><th>เลขที่</th><th>Invoice</th><th>Receipt</th><th>วันที่</th><th>ยอดรับ</th><th>สถานะ</th></tr></thead>
+          <tbody id="reportPaymentTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+        </table>
+      </div>
+      <div id="reportPaymentCardBody" class="mobile-list md:hidden"></div>
+    </div>
+  </div>
+</section>
