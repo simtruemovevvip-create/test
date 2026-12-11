@@ -1,0 +1,192 @@
+<aside id="sidebar">
+  <div class="sb-header">
+    <div class="sb-logo-wrap">
+      <div class="sb-logo">
+        <img id="system-LogoA" src="" alt="Logo" />
+      </div>
+      <div class="sb-logo-text">
+        <div class="sb-logo-title" id="system-NameEngA">Sales Document</div>
+        <div class="sb-logo-sub" id="system-NameThaiA">ระบบออกเอกสารขาย</div>
+      </div>
+    </div>
+
+    <div class="sb-search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input type="text" id="menuSearchInput" onkeyup="filterMenuCards()" placeholder="ค้นหาเมนู..." />
+      <kbd>/</kbd>
+    </div>
+  </div>
+
+  <nav class="sb-nav">
+    <div id="sidebarGroup0" class="menu-category-group">
+      <div class="sb-section-label">
+        <i class="fa-brands fa-bilibili sb-section-icon"></i>
+        <span class="sb-section-text">ภาพรวม</span>
+      </div>
+
+      <div class="menu-item">
+        <a id="sidebarMenuDashboard" class="menu-link" data-page="dashboard" onclick="navigateTo('dashboard')">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">แดชบอร์ด</span>
+          <span class="menu-tooltip">แดชบอร์ด</span>
+        </a>
+      </div>
+      <div class="menu-item">
+        <a id="sidebarMenuReports" class="menu-link" data-page="reports" onclick="navigateTo('reports')">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">รายงาน</span>
+          <span class="menu-tooltip">รายงาน</span>
+        </a>
+      </div>
+    </div>
+
+    <div id="sidebarGroup1" class="menu-category-group">
+      <div class="sb-section-label">
+        <i class="fa-brands fa-bilibili sb-section-icon"></i>
+        <span class="sb-section-text">ข้อมูลหลัก</span>
+      </div>
+
+      <div class="menu-item has-submenu">
+        <a class="menu-link" data-toggle="submenu">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">ข้อมูลหลัก</span>
+          <span class="mi-chevron"><i class="fa-solid fa-chevron-right"></i></span>
+          <span class="menu-tooltip">ข้อมูลหลัก</span>
+        </a>
+        <div class="submenu">
+          <a id="sidebarMenuCustomers" class="menu-link" data-page="customers" onclick="navigateTo('customers')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ลูกค้า</span>
+          </a>
+          <a id="sidebarMenuProducts" class="menu-link" data-page="products" onclick="navigateTo('products')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">สินค้า/บริการ</span>
+          </a>
+        </div>
+        <div class="flyout">
+          <div class="flyout-title">ข้อมูลหลัก</div>
+          <div class="flyout-items">
+            <a class="flyout-link" data-page="customers" onclick="navigateTo('customers')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ลูกค้า</span></a>
+            <a class="flyout-link" data-page="products" onclick="navigateTo('products')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>สินค้า/บริการ</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sidebarGroup2" class="menu-category-group">
+      <div class="sb-section-label">
+        <i class="fa-brands fa-bilibili sb-section-icon"></i>
+        <span class="sb-section-text">เอกสารขาย</span>
+      </div>
+
+      <div class="menu-item has-submenu">
+        <a class="menu-link" data-toggle="submenu">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">เอกสารขาย</span>
+          <span class="mi-chevron"><i class="fa-solid fa-chevron-right"></i></span>
+          <span class="menu-tooltip">เอกสารขาย</span>
+        </a>
+        <div class="submenu">
+          <a id="sidebarMenuQuotations" class="menu-link" data-page="quotations" onclick="navigateTo('quotations')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ใบเสนอราคา</span>
+          </a>
+          <a id="sidebarMenuInvoices" class="menu-link" data-page="invoices" onclick="navigateTo('invoices')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ใบแจ้งหนี้</span>
+          </a>
+          <a id="sidebarMenuPayments" class="menu-link" data-page="payments" onclick="navigateTo('payments')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">รับชำระเงิน/ใบเสร็จ</span>
+          </a>
+        </div>
+        <div class="flyout">
+          <div class="flyout-title">เอกสารขาย</div>
+          <div class="flyout-items">
+            <a class="flyout-link" data-page="quotations" onclick="navigateTo('quotations')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ใบเสนอราคา</span></a>
+            <a class="flyout-link" data-page="invoices" onclick="navigateTo('invoices')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ใบแจ้งหนี้</span></a>
+            <a class="flyout-link" data-page="payments" onclick="navigateTo('payments')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>รับชำระเงิน/ใบเสร็จ</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sidebarGroup3" class="menu-category-group">
+      <div class="sb-section-label">
+        <i class="fa-brands fa-bilibili sb-section-icon"></i>
+        <span class="sb-section-text">การอนุมัติ</span>
+      </div>
+
+      <div class="menu-item">
+        <a id="sidebarMenuApprovals" class="menu-link" data-page="approvals" onclick="navigateTo('approvals')">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">รายการรออนุมัติ</span>
+          <span class="menu-tooltip">รายการรออนุมัติ</span>
+        </a>
+      </div>
+    </div>
+
+    <div id="sidebarGroup4" class="menu-category-group">
+      <div class="sb-section-label">
+        <i class="fa-brands fa-bilibili sb-section-icon"></i>
+        <span class="sb-section-text">ระบบ</span>
+      </div>
+
+      <div class="menu-item has-submenu">
+        <a class="menu-link" data-toggle="submenu">
+          <span class="mi-icon">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+          </span>
+          <span class="mi-label">ระบบ</span>
+          <span class="mi-chevron"><i class="fa-solid fa-chevron-right"></i></span>
+          <span class="menu-tooltip">ระบบ</span>
+        </a>
+        <div class="submenu">
+          <a id="sidebarMenuUsers" class="menu-link" data-page="users" onclick="navigateTo('users')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ผู้ใช้และสิทธิ์</span>
+          </a>
+          <a id="sidebarMenuDepartments" class="menu-link" data-page="departments" onclick="navigateTo('departments')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ฝ่าย</span>
+          </a>
+          <a id="sidebarMenuPositions" class="menu-link" data-page="positions" onclick="navigateTo('positions')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ตำแหน่ง</span>
+          </a>
+          <a id="sidebarMenuSettings" class="menu-link" data-page="settings" onclick="navigateTo('settings')">
+            <span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span>
+            <span class="mi-label">ตั้งค่าระบบ</span>
+          </a>
+        </div>
+        <div class="flyout">
+          <div class="flyout-title">ระบบ</div>
+          <div class="flyout-items">
+            <a class="flyout-link" data-page="users" onclick="navigateTo('users')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ผู้ใช้และสิทธิ์</span></a>
+            <a class="flyout-link" data-page="departments" onclick="navigateTo('departments')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ฝ่าย</span></a>
+            <a class="flyout-link" data-page="positions" onclick="navigateTo('positions')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ตำแหน่ง</span></a>
+            <a class="flyout-link" data-page="settings" onclick="navigateTo('settings')"><span class="folder-icon"><span class="f-back"></span><span class="f-paper p1"></span><span class="f-paper p2"></span><span class="f-paper p3"></span><span class="f-front"></span></span><span>ตั้งค่าระบบ</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="sb-footer">
+    <button class="sb-logout-btn" onclick="logoutUsers()">
+      <span class="lb-icon"><i class="fa-solid fa-right-from-bracket"></i></span>
+      <span class="lb-label">ออกจากระบบ</span>
+    </button>
+  </div>
+</aside>
+<div id="sidebarOverlay" class="sidebar-overlay lg:hidden"></div>
