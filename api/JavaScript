@@ -1,0 +1,472 @@
+<script>
+let apiKeyA = '';
+let sheetWebAppA = '';
+let apiKeyB = '';
+let sheetWebAppB = '';
+let apiKeyC = '';
+let sheetWebAppC = '';
+let apiKeyD = '';
+let sheetWebAppD = '';
+let settingsLoaded = false;
+
+let allDataCounters = null;
+let previousDataCounters = null;
+let allDataUsers = null;
+let previousDataUsers = null;
+let allDataRoles = null;
+let previousDataRoles = null;
+let allDataUserMenu = null;
+let previousDataUserMenu = null;
+let allDataUserRoles = null;
+let previousDataUserRoles = null;
+let allDataRolePermissions = null;
+let previousDataRolePermissions = null;
+let allDataRoleActions = null;
+let previousDataRoleActions = null;
+let allDataDepartments = null;
+let previousDataDepartments = null;
+let allDataPositions = null;
+let previousDataPositions = null;
+let allDataCustomers = null;
+let previousDataCustomers = null;
+let allDataProducts = null;
+let previousDataProducts = null;
+let allDataDocuments = null;
+let previousDataDocuments = null;
+let allDataDocumentItems = null;
+let previousDataDocumentItems = null;
+let allDataPayments = null;
+let previousDataPayments = null;
+
+const DATA_SHEETS_A = [
+  'Counters',
+  'Users',
+  'Roles',
+  'User_Menu',
+  'User_Roles',
+  'Role_Permissions',
+  'Role_Actions',
+  'Departments',
+  'Positions',
+  'Customers',
+  'Products',
+  'Documents',
+  'Document_Items',
+  'Payments'
+];
+
+const fetchSettingData = () => {
+  if (settingsLoaded) return Promise.resolve();
+  if (typeof apiConfig === 'undefined') throw new Error('API Configuration not found');
+
+  apiKeyA = apiConfig.idapiA || '';
+  apiKeyB = apiConfig.idapiB || '';
+  apiKeyC = apiConfig.idapiC || '';
+  apiKeyD = apiConfig.idapiD || '';
+  sheetWebAppA = apiConfig.idsheetA || '';
+  sheetWebAppB = apiConfig.idsheetB || '';
+  sheetWebAppC = apiConfig.idsheetC || '';
+  sheetWebAppD = apiConfig.idsheetD || '';
+  settingsLoaded = true;
+  return Promise.resolve();
+};
+
+function saveCache(key, data) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), data }));
+  } catch (error) {
+    console.warn('ไม่สามารถบันทึก cache: ' + key, error);
+  }
+}
+
+function loadCache(key, maxAgeMs = 2 * 60 * 1000) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    if (Date.now() - cached.time > maxAgeMs) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    return cached.data;
+  } catch (error) {
+    sessionStorage.removeItem(key);
+    return null;
+  }
+}
+
+function updateCachedSheet(cacheKey, sheetName, freshRows) {
+  try {
+    const raw = sessionStorage.getItem(cacheKey);
+    if (!raw) return;
+    const cached = JSON.parse(raw);
+    if (!cached.data) cached.data = {};
+    cached.data[sheetName] = freshRows;
+    cached.time = Date.now();
+    sessionStorage.setItem(cacheKey, JSON.stringify(cached));
+  } catch (error) {
+    console.warn('ไม่สามารถอัปเดต cache: ' + cacheKey + ' / ' + sheetName, error);
+  }
+}
+
+function clearDataCacheA() {
+  sessionStorage.removeItem('sheetA_data');
+}
+
+function clearAllDataCache() {
+  clearDataCacheA();
+}
+
+function dataHasChanged(newData, oldData) {
+  if (!oldData || !newData) return true;
+  if (newData.length !== oldData.length) return true;
+  return JSON.stringify(newData) !== JSON.stringify(oldData);
+}
+
+function cloneData(data) {
+  try {
+    return structuredClone(data);
+  } catch {
+    return JSON.parse(JSON.stringify(data));
+  }
+}
+
+async function fetchWithBackoff(url, maxRetries = 3) {
+  let delay = 500;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return res;
+      if (res.status !== 429 && res.status < 500) return res;
+      if (attempt === maxRetries) return res;
+      await new Promise(resolve => setTimeout(resolve, delay + Math.random() * 200));
+      delay *= 2;
+    } catch (err) {
+      if (attempt === maxRetries) throw err;
+      await new Promise(resolve => setTimeout(resolve, delay + Math.random() * 200));
+      delay *= 2;
+    }
+  }
+}
+
+async function fetchDataFromAPI(sheetId, sheetName, apiKey) {
+  if (!settingsLoaded) await fetchSettingData();
+  if (!sheetId || !sheetName || !apiKey) return [];
+
+  const apiUrl = 'https://sheets.googleapis.com/v4/spreadsheets/'
+    + sheetId
+    + '/values/'
+    + encodeURIComponent(sheetName)
+    + '?alt=json&key='
+    + apiKey;
+
+  try {
+    const response = await fetchWithBackoff(apiUrl);
+    if (!response.ok) throw new Error('HTTP error! status: ' + response.status);
+    const data = await response.json();
+    return data.values ? data.values.slice(1) : [];
+  } catch (error) {
+    console.error('ดึงข้อมูล ' + sheetName + ' ไม่สำเร็จ', error);
+    return [];
+  }
+}
+
+async function fetchBatchDataFromAPI(sheetId, sheetNames, apiKey) {
+  if (!settingsLoaded) await fetchSettingData();
+  if (!sheetId || !apiKey || !Array.isArray(sheetNames) || sheetNames.length === 0) return {};
+
+  const ranges = sheetNames.map(sheetName => 'ranges=' + encodeURIComponent(sheetName)).join('&');
+  const apiUrl = 'https://sheets.googleapis.com/v4/spreadsheets/'
+    + sheetId
+    + '/values:batchGet?'
+    + ranges
+    + '&majorDimension=ROWS&key='
+    + apiKey;
+
+  try {
+    const response = await fetchWithBackoff(apiUrl);
+    if (!response.ok) throw new Error('HTTP error! status: ' + response.status);
+    const result = await response.json();
+    const output = {};
+    sheetNames.forEach((sheetName, index) => {
+      const values = result.valueRanges?.[index]?.values || [];
+      output[sheetName] = values.slice(1);
+    });
+    return output;
+  } catch (error) {
+    console.error('ดึงข้อมูลแบบ batch ไม่สำเร็จ', error);
+    return {};
+  }
+}
+
+async function fetchBatchDataWithCache(sheetId, sheetNames, apiKey, cacheKey, maxAgeMs = 2 * 60 * 1000) {
+  const cached = loadCache(cacheKey, maxAgeMs);
+  if (cached) return cached;
+  const fresh = await fetchBatchDataFromAPI(sheetId, sheetNames, apiKey);
+  saveCache(cacheKey, fresh);
+  return fresh;
+}
+
+const loadingData = async () => {
+  try {
+    await fetchAllData();
+    if (typeof renderAllPages === 'function') renderAllPages();
+  } catch (error) {
+    console.error('โหลดข้อมูลล้มเหลว:', error);
+    showToast?.('โหลดข้อมูลล้มเหลว', false, 'error');
+  }
+};
+
+const fetchAllData = async (forceRefresh = false) => {
+  await fetchSettingData();
+  if (forceRefresh) clearAllDataCache();
+
+  const dataA = await fetchBatchDataWithCache(
+    sheetWebAppA,
+    DATA_SHEETS_A,
+    apiKeyA,
+    'sheetA_data',
+    2 * 60 * 1000
+  );
+
+  await Promise.all([
+    checkDataCounters(dataA.Counters || [], true),
+    checkDataUsers(dataA.Users || [], true),
+    checkDataRoles(dataA.Roles || [], true),
+    checkDataUserMenu(dataA.User_Menu || [], true),
+    checkDataUserRoles(dataA.User_Roles || [], true),
+    checkDataRolePermissions(dataA.Role_Permissions || [], true),
+    checkDataRoleActions(dataA.Role_Actions || [], true),
+    checkDataDepartments(dataA.Departments || [], true),
+    checkDataPositions(dataA.Positions || [], true),
+    checkDataCustomers(dataA.Customers || [], true),
+    checkDataProducts(dataA.Products || [], true),
+    checkDataDocuments(dataA.Documents || [], true),
+    checkDataDocumentItems(dataA.Document_Items || [], true),
+    checkDataPayments(dataA.Payments || [], true)
+  ]);
+  return true;
+};
+
+async function checkDataCounters(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataCounters);
+  allDataCounters = data;
+  if (changed) previousDataCounters = cloneData(data);
+  if (changed || forceRender) renderDashboard?.();
+}
+
+async function checkDataUsers(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataUsers);
+  allDataUsers = data;
+  if (changed) previousDataUsers = cloneData(data);
+  if (changed || forceRender) renderUsers?.();
+}
+
+async function checkDataRoles(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataRoles);
+  allDataRoles = data;
+  if (changed) previousDataRoles = cloneData(data);
+  if (changed || forceRender) {
+    renderRoles?.();
+    fillRoleSelects?.();
+  }
+}
+
+async function checkDataUserMenu(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataUserMenu);
+  allDataUserMenu = data;
+  if (changed) previousDataUserMenu = cloneData(data);
+}
+
+async function checkDataUserRoles(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataUserRoles);
+  allDataUserRoles = data;
+  if (changed) previousDataUserRoles = cloneData(data);
+}
+
+async function checkDataRolePermissions(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataRolePermissions);
+  allDataRolePermissions = data;
+  if (changed) previousDataRolePermissions = cloneData(data);
+}
+
+async function checkDataRoleActions(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataRoleActions);
+  allDataRoleActions = data;
+  if (changed) previousDataRoleActions = cloneData(data);
+}
+
+async function checkDataDepartments(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataDepartments);
+  allDataDepartments = data;
+  if (changed) previousDataDepartments = cloneData(data);
+  if (changed || forceRender) {
+    fillDepartmentPositionSelects?.();
+    renderDepartments?.();
+    renderUsers?.();
+  }
+}
+
+async function checkDataPositions(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataPositions);
+  allDataPositions = data;
+  if (changed) previousDataPositions = cloneData(data);
+  if (changed || forceRender) {
+    fillDepartmentPositionSelects?.();
+    renderPositions?.();
+    renderUsers?.();
+  }
+}
+
+async function checkDataCustomers(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataCustomers);
+  allDataCustomers = data;
+  if (changed) previousDataCustomers = cloneData(data);
+  if (changed || forceRender) {
+    renderCustomers?.();
+    fillCustomerSelects?.();
+    renderDashboard?.();
+    renderReports?.();
+  }
+}
+
+async function checkDataProducts(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataProducts);
+  allDataProducts = data;
+  if (changed) previousDataProducts = cloneData(data);
+  if (changed || forceRender) {
+    renderProducts?.();
+    fillProductSelects?.();
+    renderDashboard?.();
+    renderReports?.();
+  }
+}
+
+async function checkDataDocuments(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataDocuments);
+  allDataDocuments = data;
+  if (changed) previousDataDocuments = cloneData(data);
+  if (changed || forceRender) {
+    renderQuotations?.();
+    renderInvoices?.();
+    renderApprovals?.();
+    fillInvoiceSelects?.();
+    renderDashboard?.();
+    renderReports?.();
+  }
+}
+
+async function checkDataDocumentItems(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataDocumentItems);
+  allDataDocumentItems = data;
+  if (changed) previousDataDocumentItems = cloneData(data);
+  if (changed || forceRender) {
+    renderQuotations?.();
+    renderInvoices?.();
+  }
+}
+
+async function checkDataPayments(data, forceRender = false) {
+  const changed = dataHasChanged(data, previousDataPayments);
+  allDataPayments = data;
+  if (changed) previousDataPayments = cloneData(data);
+  if (changed || forceRender) {
+    renderPayments?.();
+    renderDashboard?.();
+    renderReports?.();
+  }
+}
+
+const updateSpecificDataCounters = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Counters', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Counters', rows);
+  await checkDataCounters(rows);
+};
+
+const updateSpecificDataUsers = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Users', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Users', rows);
+  await checkDataUsers(rows);
+};
+
+const updateSpecificDataRoles = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Roles', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Roles', rows);
+  await checkDataRoles(rows);
+};
+
+const updateSpecificDataUserMenu = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'User_Menu', apiKeyA);
+  updateCachedSheet('sheetA_data', 'User_Menu', rows);
+  await checkDataUserMenu(rows);
+};
+
+const updateSpecificDataUserRoles = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'User_Roles', apiKeyA);
+  updateCachedSheet('sheetA_data', 'User_Roles', rows);
+  await checkDataUserRoles(rows);
+};
+
+const updateSpecificDataRolePermissions = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Role_Permissions', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Role_Permissions', rows);
+  await checkDataRolePermissions(rows);
+};
+
+const updateSpecificDataRoleActions = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Role_Actions', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Role_Actions', rows);
+  await checkDataRoleActions(rows);
+};
+
+const updateSpecificDataDepartments = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Departments', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Departments', rows);
+  await checkDataDepartments(rows);
+};
+
+const updateSpecificDataPositions = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Positions', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Positions', rows);
+  await checkDataPositions(rows);
+};
+
+const updateSpecificDataCustomers = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Customers', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Customers', rows);
+  await checkDataCustomers(rows);
+};
+
+const updateSpecificDataProducts = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Products', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Products', rows);
+  await checkDataProducts(rows);
+};
+
+const updateSpecificDataDocuments = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Documents', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Documents', rows);
+  await checkDataDocuments(rows);
+};
+
+const updateSpecificDataDocumentItems = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Document_Items', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Document_Items', rows);
+  await checkDataDocumentItems(rows);
+};
+
+const updateSpecificDataPayments = async () => {
+  const rows = await fetchDataFromAPI(sheetWebAppA, 'Payments', apiKeyA);
+  updateCachedSheet('sheetA_data', 'Payments', rows);
+  await checkDataPayments(rows);
+};
+
+const refreshDocumentsGroup = async () => {
+  await Promise.all([
+    updateSpecificDataCounters(),
+    updateSpecificDataDocuments(),
+    updateSpecificDataDocumentItems(),
+    updateSpecificDataPayments()
+  ]);
+};
+</script>
