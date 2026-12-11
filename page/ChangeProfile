@@ -1,0 +1,43 @@
+<div id="profileSheet" class="drawer drawer-lg" role="dialog" aria-modal="true" aria-labelledby="profileSheetTitle">
+  <div class="drawer-header">
+    <div>
+      <div class="drawer-title" id="profileSheetTitle">แก้ไขข้อมูลส่วนตัว</div>
+      <div class="drawer-subtitle">อัปเดตข้อมูลบัญชี รูปโปรไฟล์ และลายเซ็น</div>
+    </div>
+    <button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button>
+  </div>
+  <form id="profileForm" onsubmit="event.preventDefault(); saveProfile();">
+    <div class="drawer-body">
+      <input type="hidden" id="fUserId">
+      <div class="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-5">
+        <div class="flex flex-col items-center gap-3">
+          <img id="sysProfileAvatar" src="https://cdn.jsdelivr.net/gh/EPICCODING17/image/user-1.png" alt="Profile" class="w-24 h-24 object-cover rounded-full shadow-md border-[3px] border-white dark:border-gray-700">
+          <input type="file" id="sysProfileImgUpload" accept="image/*" class="hidden" onchange="previewSysImage(event, 'sysProfileAvatar')">
+          <button type="button" class="btn-sm btn-ghost" onclick="document.getElementById('sysProfileImgUpload').click()"><i class="fa-solid fa-camera"></i>เปลี่ยนรูป</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label class="block"><span class="text-xs font-semibold">Username</span><input id="fUsername" class="input-base mt-1" placeholder="ชื่อผู้ใช้งานสำหรับเข้าสู่ระบบ" required></label>
+          <label class="block"><span class="text-xs font-semibold">Password ใหม่</span><input id="fPassword" type="password" class="input-base mt-1" placeholder="เว้นว่างถ้าไม่เปลี่ยน"></label>
+          <label class="block"><span class="text-xs font-semibold">ชื่อ</span><input id="fFirstName" class="input-base mt-1" placeholder="ชื่อจริงของคุณ" required></label>
+          <label class="block"><span class="text-xs font-semibold">นามสกุล</span><input id="fLastName" class="input-base mt-1" placeholder="นามสกุลของคุณ" required></label>
+          <label class="block sm:col-span-2"><span class="text-xs font-semibold">อีเมล</span><input id="fEmail" type="email" class="input-base mt-1" placeholder="เช่น you@example.com"></label>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold">ลายเซ็น</span>
+          <button type="button" class="btn-sm btn-ghost" onclick="document.getElementById('sysSigUpload').click()"><i class="fa-solid fa-cloud-arrow-up"></i>อัปโหลด</button>
+        </div>
+        <div class="relative group cursor-pointer w-full h-36 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 bg-white/50 dark:bg-gray-800/50 flex items-center justify-center">
+          <img id="sysSigPreview" class="absolute inset-0 w-full h-full object-contain hidden p-3" alt="">
+          <div id="sysSigUploadPlaceholder" class="flex flex-col items-center text-gray-400"><i class="fa-solid fa-signature text-2xl"></i><span class="text-xs mt-1">ยังไม่มีลายเซ็น</span></div>
+          <input type="file" id="sysSigUpload" accept="image/*" class="hidden" onchange="handleSysSigUpload(event)">
+        </div>
+      </div>
+    </div>
+    <div class="drawer-footer">
+      <button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button>
+      <button type="submit" class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึกข้อมูล</button>
+    </div>
+  </form>
+</div>
