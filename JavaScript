@@ -1,0 +1,2525 @@
+<script>
+const qs = (sel) => document.querySelector(sel);
+const qsa = (sel) => Array.from(document.querySelectorAll(sel));
+
+let currentPage = localStorage.getItem('savedPage') || 'dashboard';
+let pendingDeleteHandler = null;
+let reportRange = localStorage.getItem('salesReportRange') || 'month';
+const reportCharts = {};
+const pageState = {
+  customers: { page: 1, perPage: 10 },
+  products: { page: 1, perPage: 10 },
+  quotations: { page: 1, perPage: 10 },
+  invoices: { page: 1, perPage: 10 },
+  payments: { page: 1, perPage: 10 },
+  departments: { page: 1, perPage: 10 },
+  positions: { page: 1, perPage: 10 },
+  users: { page: 1, perPage: 10 }
+};
+
+const SETTING_FORM_KEYS = [
+  'idfolder', 'idapiA', 'idsheetA', 'idapiB', 'idsheetB', 'idapiC', 'idsheetC', 'idapiD', 'idsheetD',
+  'logoSystem', 'nameEng', 'nameThai', 'address', 'taxid', 'phone', 'email', 'bank_name', 'bank_account',
+  'bank_account_name', 'default_vat', 'default_wht', 'quote_terms', 'invoice_terms', 'receipt_note'
+];
+
+const SETTING_PLACEHOLDERS = {
+  idfolder: 'ใส่ Google Drive Folder ID สำหรับเก็บไฟล์',
+  idapiA: 'ใส่ API key ชุด A ถ้ามี',
+  idsheetA: 'ใส่ Spreadsheet ID ฐานข้อมูลหลัก',
+  idapiB: 'ใส่ API key ชุด B ถ้ามี',
+  idsheetB: 'ใส่ Spreadsheet ID ชุด B ถ้ามี',
+  idapiC: 'ใส่ API key ชุด C ถ้ามี',
+  idsheetC: 'ใส่ Spreadsheet ID ชุด C ถ้ามี',
+  idapiD: 'ใส่ API key ชุด D ถ้ามี',
+  idsheetD: 'ใส่ Spreadsheet ID ชุด D ถ้ามี',
+  logoSystem: 'ใส่ URL โลโก้ระบบ',
+  nameEng: 'เช่น Sales Document',
+  nameThai: 'เช่น ระบบออกเอกสารขาย',
+  address: 'กรอกที่อยู่บริษัทสำหรับแสดงบนเอกสาร',
+  taxid: 'เช่น 0105559000000',
+  phone: 'เช่น 021234567 หรือ 0812345678',
+  email: 'เช่น sale@example.com',
+  bank_name: 'เช่น ธนาคารกสิกรไทย',
+  bank_account: 'เช่น 123-4-56789-0',
+  bank_account_name: 'ชื่อบัญชีสำหรับรับชำระเงิน',
+  default_vat: 'เช่น 7',
+  default_wht: 'เช่น 3 หรือ 0',
+  quote_terms: 'เงื่อนไขมาตรฐานสำหรับใบเสนอราคา',
+  invoice_terms: 'เงื่อนไขมาตรฐานสำหรับใบแจ้งหนี้',
+  receipt_note: 'ข้อความหมายเหตุท้ายใบเสร็จ'
+};
+
+const ROLE_COLUMNS = [
+  ['can_manage_users', 'จัดการผู้ใช้'],
+  ['can_manage_customers', 'จัดการลูกค้า'],
+  ['can_manage_products', 'จัดการสินค้า'],
+  ['can_create_quote', 'สร้าง/แก้ไขใบเสนอราคา'],
+  ['can_approve_quote', 'อนุมัติใบเสนอราคา'],
+  ['can_create_invoice', 'สร้าง/แก้ไขใบแจ้งหนี้'],
+  ['can_approve_invoice', 'อนุมัติใบแจ้งหนี้'],
+  ['can_record_payment', 'รับชำระเงิน/ออกใบเสร็จ'],
+  ['can_cancel_doc', 'ยกเลิกเอกสาร'],
+  ['can_print_doc', 'พิมพ์เอกสาร'],
+  ['can_view_report', 'ดูรายงาน']
+];
+
+const REPORT_RANGES = [
+  { key: 'today', label: 'วันนี้', icon: 'fa-calendar-day' },
+  { key: '7d', label: '7 วัน', icon: 'fa-calendar-week' },
+  { key: 'month', label: '1 เดือน', icon: 'fa-calendar' },
+  { key: 'quarter', label: '3 เดือน', icon: 'fa-chart-column' },
+  { key: 'half', label: '6 เดือน', icon: 'fa-chart-line' },
+  { key: 'year', label: '1 ปี', icon: 'fa-calendar-days' },
+  { key: 'all', label: 'ทั้งหมด', icon: 'fa-layer-group' }
+];
+
+const money = (value) => Number(value || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (value) => Number(String(value || '0').replace(/,/g, '')) || 0;
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const currentUser = () => JSON.parse(localStorage.getItem('currentUser') || '{}');
+const currentUserId = () => currentUser().uiduser || '';
+const getRoleActions = () => JSON.parse(localStorage.getItem('roleActions') || '[]');
+const getCurrentUserRoles = () => JSON.parse(localStorage.getItem('userRoles') || '[]');
+
+const Permissions = {
+  can(action) {
+    const roles = getCurrentUserRoles();
+    return getRoleActions().some(item =>
+      roles.includes(item.roleId) &&
+      item.action === action &&
+      String(item.enabled).toLowerCase() === 'true'
+    );
+  }
+};
+window.Permissions = Permissions;
+
+const gsRun = (method, ...args) => new Promise((resolve, reject) => {
+  google.script.run
+    .withSuccessHandler(resolve)
+    .withFailureHandler(reject)
+    [method](...args);
+});
+
+const fileToDataUrl = (file) => new Promise((resolve, reject) => {
+  if (!file) return resolve(null);
+  const reader = new FileReader();
+  reader.onload = () => resolve({ filename: file.name, filetype: file.type, dataUrl: reader.result });
+  reader.onerror = reject;
+  reader.readAsDataURL(file);
+});
+
+const NOTIFICATION_STORAGE_KEY = 'salesToastNotifications';
+const NOTIFICATION_ENABLED_KEY = 'salesNotificationsEnabled';
+const NOTIFICATION_SOUND_KEY = 'salesNotificationSoundEnabled';
+const MAX_NOTIFICATIONS = 50;
+
+const getNotificationSettings = () => ({
+  enabled: localStorage.getItem(NOTIFICATION_ENABLED_KEY) !== 'false',
+  sound: localStorage.getItem(NOTIFICATION_SOUND_KEY) !== 'false'
+});
+
+const normalizeToastType = (success = true, type = '') => {
+  const toastType = type || (success ? 'success' : 'error');
+  return ['success', 'error', 'info', 'warning', 'loading'].includes(toastType) ? toastType : 'info';
+};
+
+const toastMeta = (type) => ({
+  success: { icon: 'fa-check', title: 'สำเร็จ', notifClass: 'success' },
+  error: { icon: 'fa-xmark', title: 'ผิดพลาด', notifClass: 'error' },
+  warning: { icon: 'fa-triangle-exclamation', title: 'แจ้งเตือน', notifClass: 'warning' },
+  loading: { icon: 'fa-spinner', title: 'กำลังดำเนินการ', notifClass: 'loading' },
+  info: { icon: 'fa-circle-info', title: 'แจ้งเตือน', notifClass: 'info' }
+}[type] || { icon: 'fa-circle-info', title: 'แจ้งเตือน', notifClass: 'info' });
+
+const getNotificationLog = () => {
+  try {
+    const rows = JSON.parse(localStorage.getItem(NOTIFICATION_STORAGE_KEY) || '[]');
+    return Array.isArray(rows) ? rows.filter(Boolean).slice(0, MAX_NOTIFICATIONS) : [];
+  } catch (_) {
+    return [];
+  }
+};
+
+const saveNotificationLog = (rows) => {
+  localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(rows.slice(0, MAX_NOTIFICATIONS)));
+};
+
+const formatNotificationTime = (value) => {
+  const date = new Date(Number(value) || Date.now());
+  return date.toLocaleString('th-TH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+
+const playNotificationSound = (type = 'info') => {
+  if (!getNotificationSettings().sound) return;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const freq = type === 'error' ? 260 : type === 'success' ? 720 : 540;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.035, ctx.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.18);
+    setTimeout(() => ctx.close?.(), 260);
+  } catch (_) {}
+};
+
+const NotificationCenter = (() => {
+  const render = () => {
+    const rows = getNotificationLog();
+    const list = qs('#notifList');
+    const badge = qs('#notifBadge');
+    const bell = qs('#notifBellBtn');
+    const spinner = qs('#bellSpinnerRing');
+    const clearBtn = qs('#notifClearAllBtn');
+    const unread = rows.filter(item => !item.read).length;
+    const hasLoading = rows.some(item => item.type === 'loading');
+    const enabled = getNotificationSettings().enabled;
+
+    if (list) {
+      list.innerHTML = rows.length ? rows.map(item => {
+        const meta = toastMeta(item.type || 'info');
+        return `
+          <div class="notif-item" data-notif-id="${esc(item.id)}">
+            <div class="notif-icon ${esc(meta.notifClass)}"><i class="fa-solid ${meta.icon}"></i></div>
+            <div class="min-w-0">
+              <div class="notif-msg">${esc(item.message || '')}</div>
+              <div class="notif-time">${formatNotificationTime(item.at)}</div>
+            </div>
+          </div>
+        `;
+      }).join('') : `
+        <div id="notifEmpty" class="notif-empty">
+          <i class="fa-regular fa-bell-slash"></i> ไม่มีการแจ้งเตือน
+        </div>
+      `;
+    }
+
+    if (badge) {
+      badge.textContent = unread > 99 ? '99+' : unread;
+      badge.classList.toggle('visible', enabled && unread > 0);
+      badge.classList.toggle('empty', !enabled || unread === 0);
+    }
+    bell?.classList.toggle('bell-loading', enabled && hasLoading);
+    spinner?.classList.toggle('active', enabled && hasLoading);
+    clearBtn?.classList.toggle('hidden', rows.length === 0);
+  };
+
+  const add = (message, type = 'info', options = {}) => {
+    const item = {
+      id: options.id || `NTF-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      type,
+      message: String(message || ''),
+      at: Date.now(),
+      read: false
+    };
+    const rows = [item, ...getNotificationLog().filter(row => row.id !== item.id)];
+    saveNotificationLog(rows);
+    render();
+    const bellIcon = qs('#notifBellIcon');
+    bellIcon?.classList.remove('bell-shake');
+    requestAnimationFrame(() => bellIcon?.classList.add('bell-shake'));
+    return item.id;
+  };
+
+  const update = (id, patch = {}) => {
+    const rows = getNotificationLog();
+    const index = rows.findIndex(item => item.id === id);
+    if (index === -1) return add(patch.message || '', patch.type || 'info', { id });
+    rows[index] = { ...rows[index], ...patch, at: Date.now(), read: false };
+    saveNotificationLog(rows);
+    render();
+    return id;
+  };
+
+  const markAllRead = () => {
+    const rows = getNotificationLog().map(item => ({ ...item, read: true }));
+    saveNotificationLog(rows);
+    render();
+  };
+
+  const clear = () => {
+    localStorage.removeItem(NOTIFICATION_STORAGE_KEY);
+    render();
+  };
+
+  return { add, update, markAllRead, clear, render };
+})();
+window.NotificationCenter = NotificationCenter;
+
+const syncToggle = (buttonId, knobId, active, color = 'var(--bs-green)') => {
+  const button = qs('#' + buttonId);
+  const knob = qs('#' + knobId);
+  if (button) button.style.background = active ? color : '';
+  if (knob) knob.style.transform = active ? 'translateX(20px)' : 'translateX(0)';
+};
+
+const syncNotificationControls = () => {
+  const settings = getNotificationSettings();
+  syncToggle('notifyToggleBtn', 'notifyToggleKnob', settings.enabled, 'var(--bs-green)');
+  syncToggle('soundToggleBtn', 'soundToggleKnob', settings.sound, 'var(--bs-red)');
+  const soundIcon = qs('#soundIcon');
+  if (soundIcon) {
+    soundIcon.classList.toggle('fa-volume-high', settings.sound);
+    soundIcon.classList.toggle('fa-volume-xmark', !settings.sound);
+  }
+  NotificationCenter.render();
+};
+
+const toggleNotify = () => {
+  const enabled = !getNotificationSettings().enabled;
+  localStorage.setItem(NOTIFICATION_ENABLED_KEY, enabled ? 'true' : 'false');
+  syncNotificationControls();
+  showToast(enabled ? 'เปิดการแจ้งเตือนแล้ว' : 'ปิดการแจ้งเตือนแล้ว', true, 'info', { force: true, persist: enabled });
+};
+window.toggleNotify = toggleNotify;
+
+const toggleSound = () => {
+  const sound = !getNotificationSettings().sound;
+  localStorage.setItem(NOTIFICATION_SOUND_KEY, sound ? 'true' : 'false');
+  syncNotificationControls();
+  showToast(sound ? 'เปิดเสียงแจ้งเตือนแล้ว' : 'ปิดเสียงแจ้งเตือนแล้ว', true, 'info', { force: true, sound: sound, persist: true });
+};
+window.toggleSound = toggleSound;
+
+const showToast = (message, success = true, type = 'success', options = {}) => {
+  const toastType = normalizeToastType(success, type);
+  const meta = toastMeta(toastType);
+  const settings = getNotificationSettings();
+  if (options.persist !== false && settings.enabled) {
+    const id = options.notificationId
+      ? NotificationCenter.update(options.notificationId, { message, type: toastType })
+      : NotificationCenter.add(message, toastType);
+    options.notificationId = id;
+  }
+  if (settings.enabled && options.sound !== false) playNotificationSound(toastType);
+  if (!settings.enabled && !options.force && toastType !== 'error') return;
+
+  const container = qs('#toastContainer');
+  if (!container) return alert(message);
+  const node = document.createElement('div');
+  node.className = `toast toast-${toastType === 'loading' ? 'info' : toastType}`;
+  node.innerHTML = `<div class="toast-icon"><i class="fa-solid ${meta.icon}"></i></div><div class="toast-body"><div class="toast-title">${meta.title}</div><div class="toast-message">${esc(message)}</div></div><button class="toast-close" onclick="this.closest('.toast').remove()"><i class="fa-solid fa-xmark"></i></button><div class="toast-progress"></div>`;
+  container.appendChild(node);
+  setTimeout(() => {
+    node.classList.add('leaving');
+    setTimeout(() => node.remove(), 350);
+  }, 3600);
+};
+window.showToast = showToast;
+
+const notifyOperation = async (loadingText, successText, promiseFn, errorText) => {
+  const notificationId = getNotificationSettings().enabled ? NotificationCenter.add(loadingText || 'กำลังดำเนินการ', 'loading') : '';
+  showLoader();
+  try {
+    await promiseFn();
+    showToast(successText || 'ดำเนินการสำเร็จ', true, 'success', notificationId ? { notificationId } : {});
+  } catch (error) {
+    showToast((errorText || 'เกิดข้อผิดพลาด') + (error?.message ? ': ' + error.message : ''), false, 'error', notificationId ? { notificationId } : {});
+  } finally {
+    hideLoader();
+  }
+};
+window.notifyOperation = notifyOperation;
+
+const showLoader = () => {
+  const loader = qs('#preloaderOverlay');
+  if (!loader) return;
+  loader.style.display = 'flex';
+  requestAnimationFrame(() => {
+    loader.style.opacity = '1';
+    loader.style.visibility = 'visible';
+  });
+};
+
+const hideLoader = () => {
+  const loader = qs('#preloaderOverlay');
+  if (!loader) return;
+  loader.style.opacity = '0';
+  loader.style.visibility = 'hidden';
+  setTimeout(() => { loader.style.display = 'none'; }, 350);
+};
+window.showLoader = showLoader;
+window.hideLoader = hideLoader;
+
+const Modal = (() => {
+  let backdrop = null;
+  let activeId = null;
+  const ensureBackdrop = () => {
+    if (backdrop) return backdrop;
+    backdrop = document.createElement('div');
+    backdrop.className = 'drawer-backdrop';
+    backdrop.id = '__modalBackdrop';
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', () => close());
+    return backdrop;
+  };
+  const bind = (modal) => {
+    modal.querySelectorAll('[data-modal-close]').forEach(btn => {
+      if (btn._bound) return;
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        close();
+      });
+      btn._bound = true;
+    });
+  };
+  const open = (id, options = {}) => {
+    const modal = qs('#' + id);
+    if (!modal) return;
+    if (activeId) close();
+    ensureBackdrop();
+    const init = window['modalInit_' + id];
+    if (typeof init === 'function') init(options.data || {});
+    bind(modal);
+    activeId = id;
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => {
+      backdrop.classList.add('show');
+      modal.classList.add('show');
+    });
+  };
+  const close = () => {
+    if (!activeId) return;
+    const modal = qs('#' + activeId);
+    if (modal) modal.classList.remove('show');
+    if (backdrop) backdrop.classList.remove('show');
+    const cleanup = window['modalCleanup_' + activeId];
+    if (typeof cleanup === 'function') cleanup();
+    activeId = null;
+    document.body.style.overflow = '';
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+  });
+  return { open, close, current: () => activeId };
+})();
+window.Modal = Modal;
+const openSheet = (id, data) => Modal.open(id, { data });
+const closeSheet = () => Modal.close();
+window.openSheet = openSheet;
+window.closeSheet = closeSheet;
+
+window.configSettings = () => {
+  if (typeof apiConfig === 'undefined') return;
+  const setSrc = (id, val) => { const el = qs('#' + id); if (el && val) el.src = val; };
+  const setText = (id, val) => { const el = qs('#' + id); if (el) el.textContent = val || ''; };
+  ['login-Logo', 'system-LogoA', 'system-LogoB', 'orderCompanyLogo'].forEach(id => setSrc(id, apiConfig.logoSystem));
+  ['login-NameEng', 'system-NameEngA', 'system-NameEngB', 'orderCompanyNameEng'].forEach(id => setText(id, apiConfig.nameEng));
+  ['login-NameThai', 'system-NameThaiA', 'orderCompanyNameThai'].forEach(id => setText(id, apiConfig.nameThai));
+  setText('orderCompanyAddress', apiConfig.address);
+  setText('orderCompanyTaxId', apiConfig.taxid);
+  fetchSettingData?.();
+  buildSettingsForm();
+};
+
+const initDropdowns = () => {
+  const pairs = [
+    { btn: qs('#notifBellBtn'), menu: qs('#notifDropdownMenu'), onOpen: () => NotificationCenter.markAllRead() },
+    { btn: qs('#settingsDropdownBtn'), menu: qs('#settingsDropdownMenu') },
+    { btn: qs('#profileDropdownBtn'), menu: qs('#profileDropdownMenu') }
+  ];
+
+  const closeAll = (except = null) => {
+    pairs.forEach(({ menu }) => {
+      if (menu && menu !== except) menu.classList.remove('show');
+    });
+  };
+
+  pairs.forEach(({ btn, menu, onOpen }) => {
+    if (!btn || !menu) return;
+    btn.addEventListener('click', event => {
+      event.stopPropagation();
+      const willOpen = !menu.classList.contains('show');
+      closeAll(menu);
+      menu.classList.toggle('show', willOpen);
+      if (willOpen && typeof onOpen === 'function') onOpen();
+    });
+    menu.addEventListener('click', event => event.stopPropagation());
+  });
+
+  qs('#notifClearAllBtn')?.addEventListener('click', event => {
+    event.stopPropagation();
+    NotificationCenter.clear();
+  });
+
+  document.addEventListener('click', () => closeAll());
+};
+
+const initTheme = () => {
+  if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
+  qsa('.dark-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    });
+  });
+};
+
+const initSidebar = () => {
+  qs('#menuToggle')?.addEventListener('click', () => {
+    if (window.innerWidth >= 1024) document.body.classList.toggle('sidebar-collapsed');
+    else document.body.classList.toggle('sidebar-mobile-open');
+  });
+  qs('#sidebarOverlay')?.addEventListener('click', () => document.body.classList.remove('sidebar-mobile-open'));
+  qsa('[data-toggle="submenu"]').forEach(trigger => {
+    trigger.addEventListener('click', event => {
+      event.preventDefault();
+      const item = trigger.closest('.menu-item');
+      if (!item) return;
+      qsa('.menu-item.has-submenu').forEach(other => {
+        if (other !== item) other.classList.remove('open');
+      });
+      item.classList.toggle('open');
+    });
+  });
+
+  qsa('.menu-item.has-submenu').forEach(item => {
+    const flyout = item.querySelector('.flyout');
+    if (!flyout) return;
+    let timer = null;
+    const clearTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const hide = () => {
+      timer = setTimeout(() => flyout.classList.remove('show'), 120);
+    };
+    const show = () => {
+      if (!document.body.classList.contains('sidebar-collapsed') || window.innerWidth < 1024) return;
+      clearTimer();
+      const rect = item.getBoundingClientRect();
+      const top = Math.min(rect.top, window.innerHeight - flyout.offsetHeight - 16);
+      flyout.style.top = `${Math.max(16, top)}px`;
+      flyout.style.left = `${rect.right + 12}px`;
+      flyout.classList.add('show');
+    };
+    item.addEventListener('mouseenter', show);
+    item.addEventListener('mouseleave', hide);
+    flyout.addEventListener('mouseenter', clearTimer);
+    flyout.addEventListener('mouseleave', hide);
+  });
+
+  qsa('.menu-link').forEach(link => {
+    const tooltip = link.querySelector('.menu-tooltip');
+    if (!tooltip) return;
+    link.addEventListener('mouseenter', () => {
+      if (!document.body.classList.contains('sidebar-collapsed') || window.innerWidth < 1024) return;
+      const rect = link.getBoundingClientRect();
+      tooltip.style.top = `${rect.top + rect.height / 2 - 14}px`;
+      tooltip.style.left = `${rect.right + 12}px`;
+      tooltip.classList.add('show');
+    });
+    link.addEventListener('mouseleave', () => tooltip.classList.remove('show'));
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      event.preventDefault();
+      qs('#menuSearchInput')?.focus();
+    }
+  });
+};
+
+const navigateTo = (page) => {
+  const fallback = qs('.menu-link[data-page]:not(.permission-hidden)')?.dataset.page || 'dashboard';
+  if (!qs(`.menu-link[data-page="${page}"]:not(.permission-hidden)`)) page = fallback;
+  currentPage = page;
+  localStorage.setItem('savedPage', page);
+  qsa('.page-section').forEach(section => section.classList.add('hidden'));
+  qs('#page-' + page)?.classList.remove('hidden');
+  qsa('.menu-link[data-page]').forEach(link => link.classList.toggle('active', link.dataset.page === page));
+  qsa('.flyout-link[data-page]').forEach(link => link.classList.toggle('active', link.dataset.page === page));
+  qsa('.menu-item.has-submenu').forEach(item => {
+    const hasPage = !!item.querySelector(`.submenu .menu-link[data-page="${page}"]`);
+    item.classList.toggle('open', hasPage && !document.body.classList.contains('sidebar-collapsed'));
+  });
+  const label = qs(`.menu-link[data-page="${page}"] .mi-label`)?.textContent || qs(`.flyout-link[data-page="${page}"]`)?.textContent || page;
+  const navLabel = qs('#navbarPageLabel');
+  if (navLabel) navLabel.textContent = label;
+  document.body.classList.remove('sidebar-mobile-open');
+  renderAllPages();
+};
+window.navigateTo = navigateTo;
+
+const filterMenuCards = () => {
+  const query = (qs('#menuSearchInput')?.value || '').toLowerCase();
+  qsa('.menu-category-group').forEach(group => {
+    let visible = false;
+    group.querySelectorAll('.menu-item').forEach(item => {
+      const label = item.textContent.toLowerCase();
+      const match = !query || label.includes(query);
+      item.classList.toggle('search-hidden', !match);
+      if (match && !item.classList.contains('permission-hidden')) visible = true;
+    });
+    group.classList.toggle('search-hidden', !visible);
+  });
+};
+window.filterMenuCards = filterMenuCards;
+
+const setDisPlayMenu = (allowedMenuCodes = []) => {
+  const all = new Set([
+    ...JSON.parse(localStorage.getItem('allMenuCodes') || '[]'),
+    ...qsa('.menu-link[id][data-page]').map(link => link.id)
+  ]);
+  const allowed = new Set(allowedMenuCodes || []);
+
+  all.forEach(id => {
+    const link = document.getElementById(id);
+    if (!link) return;
+    link.classList.add('permission-hidden');
+  });
+  allowed.forEach(id => {
+    const link = document.getElementById(id);
+    if (!link) return;
+    link.classList.remove('permission-hidden');
+  });
+
+  qsa('.menu-item:not(.has-submenu)').forEach(item => {
+    const link = item.querySelector('.menu-link[data-page]');
+    item.classList.toggle('permission-hidden', !!link?.classList.contains('permission-hidden'));
+  });
+
+  qsa('.menu-item.has-submenu').forEach(item => {
+    const children = Array.from(item.querySelectorAll('.submenu .menu-link[data-page]'));
+    const visible = children.some(link => !link.classList.contains('permission-hidden'));
+    item.classList.toggle('permission-hidden', !visible);
+  });
+
+  qsa('.flyout-link[data-page]').forEach(flyoutLink => {
+    const menuLink = qs(`.submenu .menu-link[data-page="${flyoutLink.dataset.page}"]`);
+    flyoutLink.classList.toggle('permission-hidden', !!menuLink?.classList.contains('permission-hidden'));
+  });
+
+  qsa('.menu-category-group').forEach(group => {
+    const visible = Array.from(group.querySelectorAll('.menu-item')).some(item => !item.classList.contains('permission-hidden'));
+    group.classList.toggle('permission-hidden', !visible);
+  });
+  filterMenuCards();
+};
+
+const setUserSession = (user) => {
+  const safeUser = { ...user };
+  delete safeUser.password;
+  localStorage.setItem('currentUser', JSON.stringify(safeUser));
+  localStorage.setItem('userMenus', JSON.stringify(user.allowedMenuCodes || []));
+  localStorage.setItem('allMenuCodes', JSON.stringify(user.allMenuCodes || []));
+  localStorage.setItem('userRoles', JSON.stringify(user.userRoles || []));
+  localStorage.setItem('roleActions', JSON.stringify(user.roleActions || []));
+  localStorage.setItem('isLoggedIn', 'true');
+  localStorage.setItem('loginTime', Date.now());
+};
+
+const clearUserSession = () => {
+  ['currentUser', 'userMenus', 'allMenuCodes', 'userRoles', 'roleActions', 'isLoggedIn', 'loginTime'].forEach(k => localStorage.removeItem(k));
+};
+
+const isSessionExpired = () => {
+  const loginTime = Number(localStorage.getItem('loginTime') || 0);
+  return !loginTime || (Date.now() - loginTime > 24 * 60 * 60 * 1000);
+};
+
+const handleRememberMe = (username, remember) => {
+  if (remember) {
+    localStorage.setItem('rememberUsername', username);
+    localStorage.setItem('rememberMe', 'true');
+  } else {
+    localStorage.removeItem('rememberUsername');
+    localStorage.removeItem('rememberMe');
+  }
+};
+
+const loadRememberedData = () => {
+  if (localStorage.getItem('rememberMe') !== 'true') return;
+  const username = localStorage.getItem('rememberUsername') || '';
+  if (qs('#loginusername')) qs('#loginusername').value = username;
+  if (qs('#remember')) qs('#remember').checked = true;
+};
+
+const updateStatusUI = (status) => {
+  const text = status === 'offline' ? 'ออฟไลน์' : status === 'dnd' ? 'ห้ามรบกวน' : 'ออนไลน์';
+  qs('#header-profile-status') && (qs('#header-profile-status').textContent = text);
+  const dot = qs('#header-status-dot');
+  if (dot) {
+    dot.classList.remove('bg-green-500', 'bg-yellow-500', 'bg-red-500');
+    dot.classList.add(status === 'offline' ? 'bg-yellow-500' : status === 'dnd' ? 'bg-red-500' : 'bg-green-500');
+  }
+};
+
+const updateLoginUI = (isLoggedIn, user = {}) => {
+  qs('#pageformLogin') && (qs('#pageformLogin').style.display = isLoggedIn ? 'none' : 'flex');
+  qs('#dashboardPage') && (qs('#dashboardPage').style.display = isLoggedIn ? 'block' : 'none');
+  document.body.style.overflowY = isLoggedIn ? '' : 'hidden';
+  if (!isLoggedIn) return;
+
+  const fullName = `${user.firstname || ''} ${user.lastname || ''}`.trim() || user.username || 'User';
+  qs('#header-profile-name') && (qs('#header-profile-name').textContent = user.firstname || user.username || 'User');
+  qs('#dropdown-user-name') && (qs('#dropdown-user-name').textContent = fullName);
+  qs('#dropdown-user-email') && (qs('#dropdown-user-email').textContent = user.email || '');
+  if (user.imgUser) {
+    qs('#header-profile-img')?.classList.remove('hidden');
+    qs('#header-profile-icon')?.classList.add('hidden');
+    qs('#header-profile-img').src = user.imgUser;
+  }
+  updateStatusUI(user.action || 'online');
+};
+
+const loginUsers = (event) => {
+  event?.preventDefault();
+  const username = qs('#loginusername')?.value.trim();
+  const password = qs('#loginPassword')?.value || '';
+  const remember = qs('#remember')?.checked;
+  if (!username || !password) return showToast('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน', false, 'error');
+
+  showLoader();
+  google.script.run
+    .withSuccessHandler(async (user) => {
+      if (typeof user === 'object' && user !== null) {
+        handleRememberMe(username, remember);
+        setUserSession(user);
+        updateLoginUI(true, user);
+        setDisPlayMenu(user.allowedMenuCodes || []);
+        await loadingData();
+        navigateTo(currentPage);
+        showToast(`เข้าสู่ระบบสำเร็จ ยินดีต้อนรับคุณ ${user.firstname || user.username}`, true, 'success');
+      } else {
+        showToast(user, false, 'error');
+      }
+      hideLoader();
+    })
+    .withFailureHandler(error => {
+      hideLoader();
+      showToast('เกิดข้อผิดพลาดในการเข้าสู่ระบบ: ' + error.message, false, 'error');
+    })
+    .checkLogin(username, password);
+};
+window.loginUsers = loginUsers;
+
+const logoutUsers = () => {
+  fillLogoutProfile();
+  const sheet = qs('#confirmLogoutSheet');
+  const oldBtn = qs('#confirmLogout');
+  const newBtn = oldBtn.cloneNode(true);
+  oldBtn.replaceWith(newBtn);
+  newBtn.addEventListener('click', async () => {
+    showLoader();
+    try {
+      if (currentUserId()) await gsRun('updateActionInSheet', currentUserId(), 'offline');
+    } catch (_) {}
+    clearUserSession();
+    updateLoginUI(false);
+    sheet.classList.add('hidden');
+    hideLoader();
+    showToast('ออกจากระบบแล้ว', true, 'success');
+  });
+  sheet.classList.remove('hidden');
+};
+window.logoutUsers = logoutUsers;
+
+const fillLogoutProfile = () => {
+  const user = currentUser();
+  const fullName = `${user.firstname || ''} ${user.lastname || ''}`.trim() || user.username || 'User';
+  qs('#logoutFullName') && (qs('#logoutFullName').textContent = fullName);
+  qs('#logoutEmail') && (qs('#logoutEmail').textContent = user.email || '');
+  if (user.imgUser) {
+    qs('#logoutAvatarImg').src = user.imgUser;
+    qs('#logoutAvatarImg').classList.remove('hidden');
+  } else {
+    qs('#logoutAvatarInitials') && (qs('#logoutAvatarInitials').textContent = fullName.slice(0, 1).toUpperCase());
+  }
+  const now = new Date();
+  qs('#logoutClock') && (qs('#logoutClock').textContent = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }));
+  qs('#logoutDate') && (qs('#logoutDate').textContent = now.toLocaleDateString('th-TH'));
+};
+
+const closeLogoutSheet = () => qs('#confirmLogoutSheet')?.classList.add('hidden');
+window.closeLogoutSheet = closeLogoutSheet;
+
+const openConfirmDelete = ({ title, message, hint, buttonText = 'ยืนยัน', icon = 'fa-trash', onConfirm }) => {
+  qs('#confirmDeleteTitle').textContent = title || 'ยืนยัน';
+  qs('#confirmDeleteMessage').textContent = message || '';
+  qs('#confirmDeleteHint').textContent = hint || 'ระบบจะเปลี่ยนสถานะแทนการลบจริงเมื่อข้อมูลถูกอ้างอิง';
+  qs('#confirmDeleteButtonText').textContent = buttonText;
+  qs('#confirmDeleteIcon').className = 'fa-solid ' + icon + ' text-xl';
+  const oldBtn = qs('#confirmDelete');
+  const newBtn = oldBtn.cloneNode(true);
+  oldBtn.replaceWith(newBtn);
+  pendingDeleteHandler = onConfirm;
+  newBtn.addEventListener('click', async () => {
+    if (typeof pendingDeleteHandler === 'function') await pendingDeleteHandler();
+  });
+  qs('#confirmDeleteSheet').classList.remove('hidden');
+};
+const closeDeleteSheet = () => qs('#confirmDeleteSheet')?.classList.add('hidden');
+window.closeDeleteSheet = closeDeleteSheet;
+
+const runWrite = async (method, payload, successText, refreshFns = [], close = true) => {
+  showLoader();
+  try {
+    const result = await gsRun(method, payload);
+    if (result === false || result?.success === false) throw new Error(result?.message || 'ดำเนินการไม่สำเร็จ');
+    for (const fn of refreshFns) await fn();
+    if (close) closeSheet();
+    closeDeleteSheet();
+    showToast(successText, true, 'success');
+    return result;
+  } catch (error) {
+    showToast(error.message || 'เกิดข้อผิดพลาด', false, 'error');
+    return null;
+  } finally {
+    hideLoader();
+  }
+};
+
+const STATUS_META = {
+  active: { label: 'ใช้งาน', icon: 'fa-check', color: 'var(--bs-green)', rgb: '5,190,138' },
+  inactive: { label: 'ปิดใช้งาน', icon: 'fa-ban', color: 'var(--bs-red)', rgb: '239,83,80' },
+  draft: { label: 'ร่าง', icon: 'fa-pen', color: 'var(--bs-gray)', rgb: '108,117,125' },
+  pending_approval: { label: 'รออนุมัติ', icon: 'fa-clock', color: 'var(--bs-yellow)', rgb: '255,167,38' },
+  approved: { label: 'อนุมัติแล้ว', icon: 'fa-check', color: 'var(--bs-green)', rgb: '5,190,138' },
+  rejected: { label: 'ไม่อนุมัติ', icon: 'fa-xmark', color: 'var(--bs-red)', rgb: '239,83,80' },
+  converted: { label: 'แปลงแล้ว', icon: 'fa-arrow-right-arrow-left', color: 'var(--bs-purple)', rgb: '116,90,242' },
+  unpaid: { label: 'ค้างชำระ', icon: 'fa-hourglass-half', color: 'var(--bs-yellow)', rgb: '255,167,38' },
+  partial: { label: 'ชำระบางส่วน', icon: 'fa-chart-pie', color: 'var(--bs-blue)', rgb: '60,140,243' },
+  paid: { label: 'ชำระแล้ว', icon: 'fa-check-double', color: 'var(--bs-green)', rgb: '5,190,138' },
+  cancelled: { label: 'ยกเลิก', icon: 'fa-ban', color: 'var(--bs-red)', rgb: '239,83,80' },
+  issued: { label: 'ออกแล้ว', icon: 'fa-receipt', color: 'var(--bs-green)', rgb: '5,190,138' },
+  completed: { label: 'สำเร็จ', icon: 'fa-check', color: 'var(--bs-green)', rgb: '5,190,138' }
+};
+
+const statusMeta = (status) => STATUS_META[status] || { label: status || '-', icon: 'fa-circle', color: '#64748b', rgb: '100,116,139' };
+
+const statusBadge = (status) => {
+  const meta = statusMeta(status);
+  return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold" style="color:${meta.color};background:rgba(${meta.rgb},0.12);border:1px solid rgba(${meta.rgb},0.32)"><i class="fa-solid ${meta.icon}"></i>${esc(meta.label)}</span>`;
+};
+
+const statusFlow = (group = 'generic') => {
+  const flows = {
+    master: ['inactive', 'active'],
+    user: ['inactive', 'active'],
+    quotation: ['draft', 'pending_approval', 'approved', 'converted'],
+    invoice: ['unpaid', 'partial', 'paid'],
+    payment: ['completed'],
+    document: ['draft', 'pending_approval', 'approved', 'converted'],
+    generic: ['draft', 'pending_approval', 'approved', 'completed']
+  };
+  return (flows[group] || flows.generic).map(key => ({ key, ...statusMeta(key) }));
+};
+
+const statusGroupFor = (status) => {
+  if (['unpaid', 'partial', 'paid'].includes(status)) return 'invoice';
+  if (['completed', 'issued'].includes(status)) return 'payment';
+  if (['active', 'inactive'].includes(status)) return 'master';
+  return 'quotation';
+};
+
+const statusOrder = (status, group) => {
+  const flow = statusFlow(group);
+  const index = flow.findIndex(item => item.key === status);
+  if (index >= 0) return index;
+  if (['rejected', 'cancelled'].includes(status)) return flow.length + 1;
+  return flow.length;
+};
+
+const statusBatteryBar = (status, group = 'generic') => {
+  const meta = statusMeta(status);
+  const flow = statusFlow(group);
+  const terminalRed = ['cancelled', 'rejected'].includes(status);
+  if (terminalRed) {
+    return `<div class="status-battery">
+      <div class="status-battery-steps">
+        ${flow.map(() => `<span class="status-battery-seg" style="background:rgba(${meta.rgb},0.2)"></span>`).join('')}
+      </div>
+      <span class="status-battery-label" style="color:${meta.color}">${esc(meta.label)}</span>
+    </div>`;
+  }
+  const current = statusOrder(status, group);
+  return `<div class="status-battery">
+    <div class="status-battery-steps">
+      ${flow.map((step, index) => {
+        const filled = index <= current;
+        const active = step.key === status;
+        const rgb = step.rgb;
+        const color = step.color;
+        return `<span class="status-battery-seg ${active ? 'animate-pulse' : ''}" style="background:${filled ? color : `rgba(${rgb},0.15)`};${active ? `box-shadow:0 0 6px rgba(${rgb},0.55)` : ''}"></span>`;
+      }).join('')}
+    </div>
+    <span class="status-battery-label" style="color:${meta.color}">${esc(meta.label)}</span>
+  </div>`;
+};
+
+const paginate = (key, rows) => {
+  const state = pageState[key];
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / state.perPage));
+  state.page = Math.min(state.page, pages);
+  const start = (state.page - 1) * state.perPage;
+  return { rows: rows.slice(start, start + state.perPage), total, start, end: Math.min(total, start + state.perPage), pages };
+};
+
+const paginationHtml = (key, pages) => {
+  const state = pageState[key];
+  const renderName = `render${key[0].toUpperCase() + key.slice(1)}`;
+  const btn = (html, page, disabled = false, active = false) =>
+    `<button class="page-btn ${active ? 'active' : ''}" ${disabled ? 'disabled' : ''} onclick="pageState.${key}.page=${page}; ${renderName}();">${html}</button>`;
+  let html = btn(`<i class="fa-solid fa-chevron-left"></i>`, Math.max(1, state.page - 1), state.page === 1);
+  let start = Math.max(1, state.page - 2);
+  let end = Math.min(pages, start + 4);
+  if (end - start < 4) start = Math.max(1, end - 4);
+  if (start > 1) {
+    html += btn('1', 1, false, state.page === 1);
+    if (start > 2) html += `<span class="page-dots">...</span>`;
+  }
+  for (let i = start; i <= end; i++) html += btn(String(i), i, false, i === state.page);
+  if (end < pages) {
+    if (end < pages - 1) html += `<span class="page-dots">...</span>`;
+    html += btn(String(pages), pages, false, state.page === pages);
+  }
+  html += btn(`<i class="fa-solid fa-chevron-right"></i>`, Math.min(pages, state.page + 1), state.page === pages || pages === 0);
+  return html;
+};
+
+const setText = (id, value) => {
+  const el = qs('#' + id);
+  if (el) el.textContent = value;
+};
+
+const updateListCount = (prefix, page) => {
+  const start = page.total ? page.start + 1 : 0;
+  ['PageStart', 'PageStart2'].forEach(suffix => setText(prefix + suffix, start));
+  ['PageEnd', 'PageEnd2'].forEach(suffix => setText(prefix + suffix, page.end));
+  ['PageTotal', 'PageTotal2'].forEach(suffix => setText(prefix + suffix, page.total));
+};
+
+const updateStatusStats = (prefix, rows, statusIndex, map) => {
+  setText(prefix + 'StatTotal', rows.length);
+  Object.entries(map).forEach(([id, statuses]) => {
+    const list = Array.isArray(statuses) ? statuses : [statuses];
+    setText(prefix + id, rows.filter(row => list.includes(row[statusIndex])).length);
+  });
+};
+
+const STATUS_FILTERS = {
+  master: [
+    { value: '', label: 'ทั้งหมด', icon: 'fa-list-ul' },
+    { value: 'active', label: 'ใช้งาน', icon: 'fa-check' },
+    { value: 'inactive', label: 'ปิดใช้งาน', icon: 'fa-ban' }
+  ],
+  quotation: [
+    { value: '', label: 'ทั้งหมด', icon: 'fa-list-ul' },
+    { value: 'draft', label: 'ร่าง', icon: 'fa-pen' },
+    { value: 'pending_approval', label: 'รออนุมัติ', icon: 'fa-clock' },
+    { value: 'approved', label: 'อนุมัติแล้ว', icon: 'fa-check' },
+    { value: 'rejected', label: 'ไม่อนุมัติ', icon: 'fa-xmark' },
+    { value: 'converted', label: 'แปลงแล้ว', icon: 'fa-arrow-right-arrow-left' },
+    { value: 'cancelled', label: 'ยกเลิก', icon: 'fa-ban' }
+  ],
+  invoice: [
+    { value: '', label: 'ทั้งหมด', icon: 'fa-list-ul' },
+    { value: 'unpaid', label: 'ค้างชำระ', icon: 'fa-hourglass-half' },
+    { value: 'partial', label: 'ชำระบางส่วน', icon: 'fa-chart-pie' },
+    { value: 'paid', label: 'ชำระแล้ว', icon: 'fa-check-double' },
+    { value: 'cancelled', label: 'ยกเลิก', icon: 'fa-ban' }
+  ],
+  payment: [
+    { value: '', label: 'ทั้งหมด', icon: 'fa-list-ul' },
+    { value: 'completed', label: 'สำเร็จ', icon: 'fa-check' },
+    { value: 'cancelled', label: 'ยกเลิก', icon: 'fa-ban' }
+  ]
+};
+
+const renderStatusFilterButtons = (wrapId, inputId, filters, renderName, key) => {
+  const wrap = qs('#' + wrapId);
+  const input = qs('#' + inputId);
+  if (!wrap || !input) return;
+  const current = input.value || '';
+  wrap.innerHTML = filters.map(item => `
+    <button type="button" class="status-filter-btn ${current === item.value ? 'active' : ''}"
+      onclick="setListStatusFilter('${inputId}','${item.value}','${renderName}','${key}')">
+      <i class="fa-solid ${item.icon}"></i>${esc(item.label)}
+    </button>
+  `).join('');
+};
+
+const setListStatusFilter = (inputId, value, renderName, key) => {
+  const input = qs('#' + inputId);
+  if (input) input.value = value;
+  if (key && pageState[key]) pageState[key].page = 1;
+  window[renderName]?.();
+};
+window.setListStatusFilter = setListStatusFilter;
+
+const getCustomerName = (id) => (allDataCustomers || []).find(row => row[0] === id)?.[2] || id || '-';
+const getRoleName = (id) => (allDataRoles || []).find(row => row[0] === id)?.[1] || id || '-';
+const getUserRoleId = (userId) => (allDataUserRoles || []).find(row => row[0] === userId)?.[1] || '';
+const getUserRoleName = (userId) => getRoleName(getUserRoleId(userId));
+const getDepartmentName = (id) => (allDataDepartments || []).find(row => row[0] === id)?.[1] || id || '-';
+const getPositionName = (id) => (allDataPositions || []).find(row => row[0] === id)?.[1] || id || '-';
+const getDocNo = (id) => (allDataDocuments || []).find(row => row[0] === id)?.[2] || id || '-';
+const masterRowStatus = (row) => row?.[2] || 'active';
+const masterRowDate = (row) => row?.[3] || '-';
+const isActiveMasterRow = (row) => masterRowStatus(row) !== 'inactive';
+
+const renderActionRow = (colspan, buttons) => `<tr class="list-row-actions"><td colspan="${colspan}" class="px-5 pb-3 pt-1"><div class="flex flex-wrap gap-1.5">${buttons.filter(Boolean).join('')}</div></td></tr>`;
+
+const renderStatusRow = (colspan, status, group, note = '') => `
+  <tr class="list-row-status">
+    <td colspan="${colspan}" class="px-5 py-2">
+      <div class="flex items-center gap-4">
+        ${statusBatteryBar(status, group)}
+        ${note ? `<div class="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 flex-1 min-w-0 pl-3 border-l border-[var(--border-color)]"><i class="fa-regular fa-note-sticky text-[11px] flex-shrink-0"></i><span class="truncate">${esc(note)}</span></div>` : ''}
+      </div>
+    </td>
+  </tr>
+`;
+
+const renderGroupRow = (colspan, label) => `<tr class="list-group-row"><td colspan="${colspan}"><p class="list-group-title">${esc(label)}</p></td></tr>`;
+const renderEmptyRow = (colspan, message, icon = 'fa-box-open') => `<tr><td colspan="${colspan}" class="list-empty-cell"><div class="list-empty"><i class="fa-solid ${icon}"></i><span>${esc(message)}</span></div></td></tr>`;
+const renderEmptyCard = (message, icon = 'fa-box-open') => `<div class="list-empty"><i class="fa-solid ${icon}"></i><span>${esc(message)}</span></div>`;
+const sortByStatus = (rows, statusIndex, group) => [...rows].sort((a, b) => {
+  const diff = statusOrder(a[statusIndex], group) - statusOrder(b[statusIndex], group);
+  return diff || String(b[0] || '').localeCompare(String(a[0] || ''));
+});
+
+const recordField = (label, value) => `<div><div class="record-label">${esc(label)}</div><div class="record-value">${value || '-'}</div></div>`;
+
+const mobileRecordCard = ({ id, title, subtitle, status, group, fields = [], amount = '', note = '', actions = [] }) => `
+  <div class="mobile-record-card">
+    <div class="flex items-start justify-between gap-3 mb-2">
+      <div class="min-w-0">
+        <div class="font-bold text-slate-800 dark:text-slate-100 truncate">${esc(title || id || '-')}</div>
+        <div class="text-[11px] text-slate-400 mt-0.5 truncate">${esc(subtitle || id || '')}</div>
+      </div>
+      ${status ? statusBadge(status) : ''}
+    </div>
+    ${status ? `<div class="mb-3">${statusBatteryBar(status, group)}</div>` : ''}
+    <div class="grid grid-cols-2 gap-2 mb-3">${fields.map(([label, value]) => recordField(label, value)).join('')}</div>
+    ${amount ? `<div class="text-lg font-bold text-slate-800 dark:text-white mb-3">${amount}</div>` : ''}
+    ${note ? `<div class="record-note mb-3"><i class="fa-regular fa-note-sticky mt-0.5 flex-shrink-0"></i><span>${esc(note)}</span></div>` : ''}
+    ${actions.filter(Boolean).length ? `<div class="flex flex-wrap gap-1.5 pt-2.5 border-t border-[var(--border-color)]">${actions.filter(Boolean).join('')}</div>` : ''}
+  </div>
+`;
+
+function renderCustomers() {
+  const sourceRows = allDataCustomers || [];
+  updateStatusStats('customer', sourceRows, 9, { StatActive: 'active', StatInactive: 'inactive' });
+  renderStatusFilterButtons('customerStatusFilterBtns', 'customerStatusFilter', STATUS_FILTERS.master, 'renderCustomers', 'customers');
+  const query = (qs('#customerSearchInput')?.value || '').toLowerCase();
+  const status = qs('#customerStatusFilter')?.value || '';
+  const rows = sortByStatus(sourceRows.filter(row => {
+    const text = row.join(' ').toLowerCase();
+    return (!query || text.includes(query)) && (!status || row[9] === status);
+  }), 9, 'master');
+  const page = paginate('customers', rows);
+  updateListCount('customer', page);
+  let lastGroup = '';
+  qs('#customerTableBody') && (qs('#customerTableBody').innerHTML = page.rows.length ? page.rows.map(row => {
+    const group = row[9] || '';
+    const groupRow = group !== lastGroup ? renderGroupRow(5, statusMeta(group).label) : '';
+    lastGroup = group;
+    const actions = [
+      Permissions.can('manage_customers') && `<button class="btn-sm btn-ghost" onclick="openCustomerForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      Permissions.can('manage_customers') && `<button class="btn-sm btn-danger" onclick="askDeleteCustomer('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ];
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[0])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(row[2])}</div><div class="text-[11px] text-slate-400">${esc(row[3] || '')}</div></td>
+        <td class="px-5 pt-3 pb-1"><div class="text-slate-700 dark:text-slate-200">${esc(row[4] || '-')}</div><div class="text-[11px] text-slate-400">${esc(row[5] || '')}</div></td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(row[9])}</td>
+        <td class="px-5 pt-3 pb-1 text-sm text-slate-500 dark:text-slate-400">${esc(row[7] || row[8] || '')}</td>
+      </tr>
+      ${renderStatusRow(5, row[9], 'master', row[8] || '')}
+      ${renderActionRow(5, actions)}`;
+  }).join('') : renderEmptyRow(5, 'ไม่พบข้อมูลลูกค้า', 'fa-users'));
+  qs('#customerCardBody') && (qs('#customerCardBody').innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[2],
+    subtitle: row[0],
+    status: row[9],
+    group: 'master',
+    fields: [
+      ['เลขผู้เสียภาษี', esc(row[3] || '-')],
+      ['ติดต่อ', `${esc(row[4] || '-')}<div class="text-[10px] text-slate-400 truncate">${esc(row[5] || '')}</div>`],
+      ['ประเภท', esc(row[1] || '-')],
+      ['ผู้ติดต่อ', esc(row[7] || '-')]
+    ],
+    note: row[8] || '',
+    actions: Permissions.can('manage_customers') ? [
+      `<button class="btn-sm btn-ghost" onclick="openCustomerForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      `<button class="btn-sm btn-danger" onclick="askDeleteCustomer('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ] : []
+  })).join('') : renderEmptyCard('ไม่พบข้อมูลลูกค้า', 'fa-users'));
+  qs('#customerPagination') && (qs('#customerPagination').innerHTML = paginationHtml('customers', page.pages));
+}
+
+function openCustomerForm(id = '') {
+  openSheet('customerSheet', { id });
+}
+window.modalInit_customerSheet = ({ id }) => {
+  const row = (allDataCustomers || []).find(item => item[0] === id);
+  qs('#customerForm')?.reset();
+  qs('#customerId').value = row?.[0] || '';
+  qs('#customerSheetTitle').textContent = row ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า';
+  if (!row) return;
+  qs('#customerType').value = row[1] || 'company';
+  qs('#customerName').value = row[2] || '';
+  qs('#customerTaxId').value = row[3] || '';
+  qs('#customerPhone').value = row[4] || '';
+  qs('#customerEmail').value = row[5] || '';
+  qs('#customerAddress').value = row[6] || '';
+  qs('#customerContact').value = row[7] || '';
+  qs('#customerNote').value = row[8] || '';
+  qs('#customerStatus').value = row[9] || 'active';
+};
+
+const submitCustomerForm = () => {
+  const id = qs('#customerId').value;
+  const payload = {
+    userId: currentUserId(),
+    customer_id: id,
+    key: id,
+    customer_type: qs('#customerType').value,
+    customer_name: qs('#customerName').value.trim(),
+    tax_id: qs('#customerTaxId').value.trim(),
+    phone: qs('#customerPhone').value.trim(),
+    email: qs('#customerEmail').value.trim(),
+    address: qs('#customerAddress').value.trim(),
+    contact_name: qs('#customerContact').value.trim(),
+    note: qs('#customerNote').value.trim(),
+    status: qs('#customerStatus').value
+  };
+  if (!payload.customer_name) return showToast('กรุณากรอกชื่อลูกค้า', false, 'error');
+  return runWrite(id ? 'updateCustomer' : 'addCustomer', payload, id ? 'บันทึกลูกค้าสำเร็จ' : 'เพิ่มลูกค้าสำเร็จ', [updateSpecificDataCustomers]);
+};
+
+const askDeleteCustomer = (customerId) => openConfirmDelete({
+  title: 'ปิดใช้งานลูกค้า',
+  message: 'ต้องการเปลี่ยนสถานะลูกค้านี้เป็น inactive หรือไม่',
+  buttonText: 'ปิดใช้งาน',
+  onConfirm: () => runWrite('deleteCustomer', { userId: currentUserId(), customerId }, 'ปิดใช้งานลูกค้าสำเร็จ', [updateSpecificDataCustomers], false)
+});
+
+function renderProducts() {
+  const sourceRows = allDataProducts || [];
+  updateStatusStats('product', sourceRows, 7, { StatActive: 'active', StatInactive: 'inactive' });
+  renderStatusFilterButtons('productStatusFilterBtns', 'productStatusFilter', STATUS_FILTERS.master, 'renderProducts', 'products');
+  const query = (qs('#productSearchInput')?.value || '').toLowerCase();
+  const status = qs('#productStatusFilter')?.value || '';
+  const rows = sortByStatus(sourceRows.filter(row => (!query || row.join(' ').toLowerCase().includes(query)) && (!status || row[7] === status)), 7, 'master');
+  const page = paginate('products', rows);
+  updateListCount('product', page);
+  let lastGroup = '';
+  qs('#productTableBody') && (qs('#productTableBody').innerHTML = page.rows.length ? page.rows.map(row => {
+    const group = row[7] || '';
+    const groupRow = group !== lastGroup ? renderGroupRow(5, statusMeta(group).label) : '';
+    lastGroup = group;
+    const actions = [
+      Permissions.can('manage_products') && `<button class="btn-sm btn-ghost" onclick="openProductForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      Permissions.can('manage_products') && `<button class="btn-sm btn-danger" onclick="askDeleteProduct('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ];
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[0])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(row[2])}</div><div class="text-[11px] text-slate-400 truncate max-w-[360px]">${esc(row[3] || '')}</div></td>
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-white">${money(row[5])}</td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(row[7])}</td>
+        <td class="px-5 pt-3 pb-1 text-sm text-slate-500 dark:text-slate-400">${esc(row[1])} / ${esc(row[4])}</td>
+      </tr>
+      ${renderStatusRow(5, row[7], 'master', row[3] || '')}
+      ${renderActionRow(5, actions)}`;
+  }).join('') : renderEmptyRow(5, 'ไม่พบสินค้า/บริการ', 'fa-box-open'));
+  qs('#productCardBody') && (qs('#productCardBody').innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[2],
+    subtitle: row[0],
+    status: row[7],
+    group: 'master',
+    amount: money(row[5]),
+    fields: [
+      ['ประเภท', esc(row[1] || '-')],
+      ['หน่วย', esc(row[4] || '-')],
+      ['ต้นทุน', money(row[6])],
+      ['ราคา', money(row[5])]
+    ],
+    note: row[3] || '',
+    actions: Permissions.can('manage_products') ? [
+      `<button class="btn-sm btn-ghost" onclick="openProductForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      `<button class="btn-sm btn-danger" onclick="askDeleteProduct('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ] : []
+  })).join('') : renderEmptyCard('ไม่พบสินค้า/บริการ', 'fa-box-open'));
+  qs('#productPagination') && (qs('#productPagination').innerHTML = paginationHtml('products', page.pages));
+}
+
+function openProductForm(id = '') { openSheet('productSheet', { id }); }
+window.modalInit_productSheet = ({ id }) => {
+  const row = (allDataProducts || []).find(item => item[0] === id);
+  qs('#productForm')?.reset();
+  qs('#productId').value = row?.[0] || '';
+  qs('#productSheetTitle').textContent = row ? 'แก้ไขสินค้า/บริการ' : 'เพิ่มสินค้า/บริการ';
+  if (!row) return;
+  qs('#productType').value = row[1] || 'service';
+  qs('#productName').value = row[2] || '';
+  qs('#productDesc').value = row[3] || '';
+  qs('#productUnit').value = row[4] || '';
+  qs('#productPrice').value = row[5] || '';
+  qs('#productCost').value = row[6] || '';
+  qs('#productStatus').value = row[7] || 'active';
+};
+
+const submitProductForm = () => {
+  const id = qs('#productId').value;
+  const payload = {
+    userId: currentUserId(),
+    product_id: id,
+    key: id,
+    product_type: qs('#productType').value,
+    product_name: qs('#productName').value.trim(),
+    description: qs('#productDesc').value.trim(),
+    unit: qs('#productUnit').value.trim(),
+    price: qs('#productPrice').value,
+    cost_price: qs('#productCost').value,
+    status: qs('#productStatus').value
+  };
+  if (!payload.product_name) return showToast('กรุณากรอกชื่อสินค้า/บริการ', false, 'error');
+  return runWrite(id ? 'updateProduct' : 'addProduct', payload, id ? 'บันทึกสินค้า/บริการสำเร็จ' : 'เพิ่มสินค้า/บริการสำเร็จ', [updateSpecificDataProducts]);
+};
+
+const askDeleteProduct = (productId) => openConfirmDelete({
+  title: 'ปิดใช้งานสินค้า/บริการ',
+  message: 'ต้องการเปลี่ยนสถานะรายการนี้เป็น inactive หรือไม่',
+  buttonText: 'ปิดใช้งาน',
+  onConfirm: () => runWrite('deleteProduct', { userId: currentUserId(), productId }, 'ปิดใช้งานสินค้า/บริการสำเร็จ', [updateSpecificDataProducts], false)
+});
+
+const fillCustomerSelects = () => {
+  const options = ['<option value="">เลือกลูกค้า</option>'].concat((allDataCustomers || []).filter(row => row[9] === 'active').map(row => `<option value="${esc(row[0])}">${esc(row[2])}</option>`)).join('');
+  qsa('#documentCustomer').forEach(select => select.innerHTML = options);
+};
+
+const productOptions = (selected = '') => ['<option value="">เลือกรายการ</option>'].concat((allDataProducts || []).filter(row => row[7] === 'active').map(row => `<option value="${esc(row[0])}" ${row[0] === selected ? 'selected' : ''}>${esc(row[2])}</option>`)).join('');
+const fillProductSelects = () => qsa('.doc-product-select').forEach(select => select.innerHTML = productOptions(select.value));
+
+const documentRows = (type, searchId, statusId) => {
+  const query = (qs(searchId)?.value || '').toLowerCase();
+  const status = qs(statusId)?.value || '';
+  return (allDataDocuments || []).filter(row => row[1] === type && (!status || row[16] === status) && (!query || (row.join(' ') + ' ' + getCustomerName(row[4])).toLowerCase().includes(query)));
+};
+
+const docActionButtons = (row) => {
+  const id = row[0], type = row[1], status = row[16];
+  const buttons = [];
+  if (type === 'quotation') {
+    if (['draft', 'rejected'].includes(status) && Permissions.can('edit_quote')) buttons.push(`<button class="btn-sm btn-ghost" onclick="openDocumentForm('quotation','${id}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`);
+    if (['draft', 'rejected'].includes(status) && Permissions.can('submit_quote')) buttons.push(`<button class="btn-sm btn-primary" onclick="submitQuotationAction('${id}')"><i class="fa-solid fa-paper-plane"></i>ส่งอนุมัติ</button>`);
+    if (status === 'pending_approval' && Permissions.can('approve_quote')) buttons.push(`<button class="btn-sm btn-primary" onclick="approveDocAction('${id}')"><i class="fa-solid fa-check"></i>อนุมัติ</button><button class="btn-sm btn-danger" onclick="rejectDocAction('${id}')"><i class="fa-solid fa-xmark"></i>ไม่อนุมัติ</button>`);
+    if (status === 'approved' && Permissions.can('convert_quote')) buttons.push(`<button class="btn-sm btn-primary" onclick="convertQuoteAction('${id}')"><i class="fa-solid fa-arrow-right"></i>แปลงเป็น Invoice</button>`);
+  } else if (type === 'invoice') {
+    if (status === 'unpaid' && num(row[14]) === 0 && Permissions.can('edit_invoice')) buttons.push(`<button class="btn-sm btn-ghost" onclick="openDocumentForm('invoice','${id}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`);
+    if (['unpaid', 'partial'].includes(status) && Permissions.can('record_payment')) buttons.push(`<button class="btn-sm btn-primary" onclick="openPaymentForm('${id}')"><i class="fa-solid fa-money-bill"></i>รับเงิน</button>`);
+  }
+  if (!['cancelled', 'converted', 'paid'].includes(status) && Permissions.can('cancel_doc')) buttons.push(`<button class="btn-sm btn-danger" onclick="cancelDocAction('${id}')"><i class="fa-solid fa-ban"></i>ยกเลิก</button>`);
+  if (Permissions.can('print_doc')) buttons.push(`<button class="btn-sm btn-ghost" onclick="printDocument('${id}')"><i class="fa-solid fa-print"></i>พิมพ์</button>`);
+  return buttons;
+};
+
+const renderDocumentList = (type, tableId, cardId, paginationId, searchId, statusId, key) => {
+  const group = type === 'invoice' ? 'invoice' : 'quotation';
+  const prefix = type === 'invoice' ? 'invoice' : 'quotation';
+  const sourceRows = (allDataDocuments || []).filter(row => row[1] === type);
+  if (type === 'invoice') {
+    updateStatusStats(prefix, sourceRows, 16, {
+      StatUnpaid: 'unpaid',
+      StatPartial: 'partial',
+      StatPaid: 'paid',
+      StatCancelled: 'cancelled'
+    });
+    renderStatusFilterButtons('invoiceStatusFilterBtns', 'invoiceStatusFilter', STATUS_FILTERS.invoice, 'renderInvoices', 'invoices');
+  } else {
+    updateStatusStats(prefix, sourceRows, 16, {
+      StatDraft: 'draft',
+      StatPending: 'pending_approval',
+      StatApproved: 'approved',
+      StatRejected: 'rejected',
+      StatConverted: 'converted',
+      StatCancelled: 'cancelled'
+    });
+    renderStatusFilterButtons('quotationStatusFilterBtns', 'quotationStatusFilter', STATUS_FILTERS.quotation, 'renderQuotations', 'quotations');
+  }
+  const rows = sortByStatus(documentRows(type, searchId, statusId), 16, group);
+  const page = paginate(key, rows);
+  updateListCount(prefix, page);
+  const colspan = 6;
+  let lastGroup = '';
+  const tableRows = page.rows.length ? page.rows.map(row => {
+    const rowStatus = row[16] || '';
+    const groupRow = rowStatus !== lastGroup ? renderGroupRow(colspan, statusMeta(rowStatus).label) : '';
+    lastGroup = rowStatus;
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[2])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(getCustomerName(row[4]))}</div><div class="text-[11px] text-slate-400">${esc(row[0])}</div></td>
+        <td class="px-5 pt-3 pb-1 text-slate-700 dark:text-slate-200">${esc(row[5])}</td>
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-white">${money(row[13])}</td>
+        ${type === 'invoice' ? `<td class="px-5 pt-3 pb-1 font-semibold ${num(row[15]) > 0 ? 'text-[var(--bs-yellow)]' : 'text-[var(--bs-green)]'}">${money(row[15])}</td>` : `<td class="px-5 pt-3 pb-1 text-sm text-slate-500 dark:text-slate-400 truncate max-w-[280px]">${esc(row[22] || '')}</td>`}
+        <td class="px-5 pt-3 pb-1">${statusBadge(rowStatus)}</td>
+      </tr>
+      ${renderStatusRow(colspan, rowStatus, group, row[22] || '')}
+      ${renderActionRow(colspan, docActionButtons(row))}`;
+  }).join('') : renderEmptyRow(colspan, type === 'invoice' ? 'ไม่พบใบแจ้งหนี้' : 'ไม่พบใบเสนอราคา', 'fa-file-lines');
+  qs(tableId) && (qs(tableId).innerHTML = tableRows);
+  qs(cardId) && (qs(cardId).innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[2],
+    subtitle: getCustomerName(row[4]),
+    status: row[16],
+    group,
+    amount: money(row[13]),
+    fields: [
+      ['ลูกค้า', esc(getCustomerName(row[4]))],
+      ['วันที่', esc(row[5] || '-')],
+      ['ครบกำหนด', esc(row[6] || '-')],
+      [type === 'invoice' ? 'คงเหลือ' : 'ส่วนลด', type === 'invoice' ? money(row[15]) : money(row[8])]
+    ],
+    note: row[22] || '',
+    actions: docActionButtons(row)
+  })).join('') : renderEmptyCard(type === 'invoice' ? 'ไม่พบใบแจ้งหนี้' : 'ไม่พบใบเสนอราคา', 'fa-file-lines'));
+  qs(paginationId) && (qs(paginationId).innerHTML = paginationHtml(key, page.pages));
+};
+
+function renderQuotations() { renderDocumentList('quotation', '#quotationTableBody', '#quotationCardBody', '#quotationPagination', '#quotationSearchInput', '#quotationStatusFilter', 'quotations'); }
+function renderInvoices() { renderDocumentList('invoice', '#invoiceTableBody', '#invoiceCardBody', '#invoicePagination', '#invoiceSearchInput', '#invoiceStatusFilter', 'invoices'); }
+
+function openDocumentForm(type = 'quotation', id = '') { openSheet('documentSheet', { type, id }); }
+window.modalInit_documentSheet = ({ type, id }) => {
+  qs('#documentForm')?.reset();
+  qs('#documentItems').innerHTML = '';
+  fillCustomerSelects();
+  const row = (allDataDocuments || []).find(item => item[0] === id);
+  const docType = row?.[1] || type || 'quotation';
+  qs('#documentType').value = docType;
+  qs('#documentId').value = row?.[0] || '';
+  qs('#documentSheetTitle').textContent = (row ? 'แก้ไข' : 'สร้าง') + (docType === 'invoice' ? 'ใบแจ้งหนี้' : 'ใบเสนอราคา');
+  qs('#documentVat').value = row?.[9] ?? apiConfig.default_vat ?? 7;
+  qs('#documentWht').value = row?.[11] ?? apiConfig.default_wht ?? 0;
+  qs('#documentDate').value = row?.[5] || new Date().toLocaleDateString('th-TH');
+  if (row) {
+    qs('#documentCustomer').value = row[4] || '';
+    qs('#documentRef').value = row[3] || '';
+    qs('#documentDueDate').value = row[6] || '';
+    qs('#documentDiscount').value = row[8] || 0;
+    qs('#documentTerms').value = row[23] || '';
+    qs('#documentNote').value = row[22] || '';
+    (allDataDocumentItems || []).filter(item => item[1] === row[0]).forEach(addDocumentItemRow);
+  } else {
+    qs('#documentTerms').value = docType === 'invoice' ? (apiConfig.invoice_terms || '') : (apiConfig.quote_terms || '');
+    addDocumentItemRow();
+  }
+};
+
+const addDocumentItemRow = (item = []) => {
+  const wrap = document.createElement('div');
+  wrap.className = 'doc-item-row grid grid-cols-1 md:grid-cols-[1.2fr_1.2fr_80px_90px_110px_110px_42px] gap-2 p-3 rounded-xl border border-[var(--border-color)]';
+  wrap.innerHTML = `
+    <select class="doc-product-select input-base" onchange="fillItemFromProduct(this)">${productOptions(item[2] || '')}</select>
+    <input class="doc-item-name input-base" placeholder="ชื่อสินค้า/บริการที่แสดงในเอกสาร" value="${esc(item[3] || '')}" required>
+    <input class="doc-item-qty input-base" type="number" step="0.01" placeholder="จำนวน เช่น 1" value="${esc(item[5] || 1)}">
+    <input class="doc-item-unit input-base" placeholder="หน่วย เช่น งาน" value="${esc(item[6] || '')}">
+    <input class="doc-item-price input-base" type="number" step="0.01" placeholder="ราคาต่อหน่วย" value="${esc(item[7] || 0)}">
+    <input class="doc-item-discount input-base" type="number" step="0.01" placeholder="ส่วนลดต่อรายการ" value="${esc(item[8] || 0)}">
+    <button type="button" class="btn-sm btn-danger" onclick="this.closest('.doc-item-row').remove()"><i class="fa-solid fa-trash"></i></button>
+    <textarea class="doc-item-desc input-base md:col-span-7 min-h-[58px]" placeholder="รายละเอียดเพิ่มเติมของรายการนี้">${esc(item[4] || '')}</textarea>`;
+  qs('#documentItems').appendChild(wrap);
+};
+window.addDocumentItemRow = addDocumentItemRow;
+
+const fillItemFromProduct = (select) => {
+  const product = (allDataProducts || []).find(row => row[0] === select.value);
+  if (!product) return;
+  const row = select.closest('.doc-item-row');
+  row.querySelector('.doc-item-name').value = product[2] || '';
+  row.querySelector('.doc-item-desc').value = product[3] || '';
+  row.querySelector('.doc-item-unit').value = product[4] || '';
+  row.querySelector('.doc-item-price').value = product[5] || 0;
+};
+
+const collectDocumentItems = () => qsa('.doc-item-row').map(row => {
+  const qty = num(row.querySelector('.doc-item-qty').value);
+  const price = num(row.querySelector('.doc-item-price').value);
+  const discount = num(row.querySelector('.doc-item-discount').value);
+  return {
+    product_id: row.querySelector('.doc-product-select').value,
+    item_name: row.querySelector('.doc-item-name').value.trim(),
+    description: row.querySelector('.doc-item-desc').value.trim(),
+    qty,
+    unit: row.querySelector('.doc-item-unit').value.trim(),
+    price,
+    discount,
+    total: Math.max(0, qty * price - discount)
+  };
+}).filter(item => item.item_name);
+
+const submitDocumentForm = () => {
+  const id = qs('#documentId').value;
+  const payload = {
+    userId: currentUserId(),
+    doc_id: id,
+    doc_type: qs('#documentType').value,
+    customer_id: qs('#documentCustomer').value,
+    ref_doc_id: qs('#documentRef').value,
+    doc_date: qs('#documentDate').value,
+    due_date: qs('#documentDueDate').value,
+    discount: qs('#documentDiscount').value,
+    vat_rate: qs('#documentVat').value,
+    wht_rate: qs('#documentWht').value,
+    terms: qs('#documentTerms').value,
+    note: qs('#documentNote').value,
+    items: collectDocumentItems()
+  };
+  return runWrite('saveDocument', payload, id ? 'บันทึกเอกสารสำเร็จ' : 'สร้างเอกสารสำเร็จ', [refreshDocumentsGroup]);
+};
+
+const submitQuotationAction = (docId) => runWrite('submitQuotation', { userId: currentUserId(), docId }, 'ส่งขออนุมัติแล้ว', [updateSpecificDataDocuments], false);
+const approveDocAction = (docId) => runWrite('approveDocument', { userId: currentUserId(), docId }, 'อนุมัติเอกสารสำเร็จ', [updateSpecificDataDocuments], false);
+const rejectDocAction = (docId) => runWrite('rejectDocument', { userId: currentUserId(), docId }, 'ไม่อนุมัติเอกสารแล้ว', [updateSpecificDataDocuments], false);
+const convertQuoteAction = (docId) => runWrite('convertQuotationToInvoice', { userId: currentUserId(), docId }, 'แปลงเป็นใบแจ้งหนี้สำเร็จ', [refreshDocumentsGroup], false);
+const cancelDocAction = (docId) => openConfirmDelete({ title: 'ยกเลิกเอกสาร', message: 'ต้องการยกเลิกเอกสารนี้หรือไม่', buttonText: 'ยกเลิกเอกสาร', icon: 'fa-ban', onConfirm: () => runWrite('cancelDocument', { userId: currentUserId(), docId }, 'ยกเลิกเอกสารสำเร็จ', [updateSpecificDataDocuments], false) });
+
+const fillInvoiceSelects = () => {
+  const rows = (allDataDocuments || []).filter(row => row[1] === 'invoice' && ['unpaid', 'partial'].includes(row[16]));
+  const options = ['<option value="">เลือกใบแจ้งหนี้</option>'].concat(rows.map(row => `<option value="${esc(row[0])}">${esc(row[2])} - ${esc(getCustomerName(row[4]))} คงเหลือ ${money(row[15])}</option>`)).join('');
+  qs('#paymentInvoice') && (qs('#paymentInvoice').innerHTML = options);
+};
+
+function openPaymentForm(invoiceId = '') {
+  openSheet('paymentSheet', { invoiceId });
+}
+window.modalInit_paymentSheet = ({ invoiceId }) => {
+  qs('#paymentForm')?.reset();
+  fillInvoiceSelects();
+  if (invoiceId) qs('#paymentInvoice').value = invoiceId;
+  qs('#paymentDate').value = new Date().toLocaleDateString('th-TH');
+  fillPaymentInvoiceBalance();
+};
+
+const fillPaymentInvoiceBalance = () => {
+  const doc = (allDataDocuments || []).find(row => row[0] === qs('#paymentInvoice')?.value);
+  qs('#paymentBalance') && (qs('#paymentBalance').value = doc ? money(doc[15]) : '');
+  qs('#paymentAmount') && (qs('#paymentAmount').value = doc ? num(doc[15]) : '');
+};
+
+const submitPaymentForm = async () => {
+  const slip = qs('#paymentSlip')?.files?.[0];
+  const payload = {
+    userId: currentUserId(),
+    invoice_doc_id: qs('#paymentInvoice').value,
+    payment_date: qs('#paymentDate').value,
+    payment_method: qs('#paymentMethod').value,
+    amount: qs('#paymentAmount').value,
+    slipFile: await fileToDataUrl(slip),
+    note: qs('#paymentNote').value
+  };
+  return runWrite('recordPayment', payload, 'รับชำระเงินและออกใบเสร็จสำเร็จ', [refreshDocumentsGroup]);
+};
+
+function renderPayments() {
+  const sourceRows = allDataPayments || [];
+  updateStatusStats('payment', sourceRows, 11, { StatCompleted: 'completed', StatCancelled: 'cancelled' });
+  renderStatusFilterButtons('paymentStatusFilterBtns', 'paymentStatusFilter', STATUS_FILTERS.payment, 'renderPayments', 'payments');
+  const query = (qs('#paymentSearchInput')?.value || '').toLowerCase();
+  const status = qs('#paymentStatusFilter')?.value || '';
+  const rows = sortByStatus(sourceRows.filter(row => (!query || row.join(' ').toLowerCase().includes(query)) && (!status || row[11] === status)), 11, 'payment');
+  const page = paginate('payments', rows);
+  updateListCount('payment', page);
+  let lastGroup = '';
+  qs('#paymentTableBody') && (qs('#paymentTableBody').innerHTML = page.rows.length ? page.rows.map(row => {
+    const group = row[11] || '';
+    const groupRow = group !== lastGroup ? renderGroupRow(6, statusMeta(group).label) : '';
+    lastGroup = group;
+    const actions = [
+      Permissions.can('print_doc') && `<button class="btn-sm btn-ghost" onclick="printDocument('${row[3]}')"><i class="fa-solid fa-print"></i>พิมพ์ใบเสร็จ</button>`,
+      row[8] && `<a class="btn-sm btn-ghost" href="${esc(row[8])}" target="_blank"><i class="fa-solid fa-paperclip"></i>สลิป</a>`
+    ];
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[1])}</td>
+        <td class="px-5 pt-3 pb-1">${esc(getDocNo(row[2]))}</td>
+        <td class="px-5 pt-3 pb-1">${esc(getDocNo(row[3]))}</td>
+        <td class="px-5 pt-3 pb-1 text-slate-700 dark:text-slate-200">${esc(row[5])}</td>
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-white">${money(row[7])}</td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(row[11])}</td>
+      </tr>
+      ${renderStatusRow(6, row[11], 'payment', row[10] || '')}
+      ${renderActionRow(6, actions)}`;
+  }).join('') : renderEmptyRow(6, 'ไม่พบรายการรับชำระเงิน', 'fa-money-bill-transfer'));
+  qs('#paymentCardBody') && (qs('#paymentCardBody').innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[1],
+    subtitle: getDocNo(row[2]),
+    status: row[11],
+    group: 'payment',
+    amount: money(row[7]),
+    fields: [
+      ['Invoice', esc(getDocNo(row[2]))],
+      ['Receipt', esc(getDocNo(row[3]))],
+      ['วันที่', esc(row[5] || '-')],
+      ['วิธีชำระ', esc(row[6] || '-')]
+    ],
+    note: row[10] || '',
+    actions: [
+      Permissions.can('print_doc') && `<button class="btn-sm btn-ghost" onclick="printDocument('${row[3]}')"><i class="fa-solid fa-print"></i>พิมพ์ใบเสร็จ</button>`,
+      row[8] && `<a class="btn-sm btn-ghost" href="${esc(row[8])}" target="_blank"><i class="fa-solid fa-paperclip"></i>สลิป</a>`
+    ]
+  })).join('') : renderEmptyCard('ไม่พบรายการรับชำระเงิน', 'fa-money-bill-transfer'));
+  qs('#paymentPagination') && (qs('#paymentPagination').innerHTML = paginationHtml('payments', page.pages));
+}
+
+function renderApprovals() {
+  const rows = (allDataDocuments || []).filter(row => row[16] === 'pending_approval');
+  setText('approvalStatPending', rows.length);
+  setText('approvalStatQuotation', rows.filter(row => row[1] === 'quotation').length);
+  setText('approvalStatInvoice', rows.filter(row => row[1] === 'invoice').length);
+  setText('approvalPageTotal', rows.length);
+
+  const approvalActions = (row) => {
+    const canApprove = row[1] === 'invoice' ? Permissions.can('approve_invoice') : Permissions.can('approve_quote');
+    return canApprove ? [
+      `<button class="btn-sm btn-primary" onclick="approveDocAction('${row[0]}')"><i class="fa-solid fa-check"></i>อนุมัติ</button>`,
+      `<button class="btn-sm btn-danger" onclick="rejectDocAction('${row[0]}')"><i class="fa-solid fa-xmark"></i>ไม่อนุมัติ</button>`
+    ] : [];
+  };
+
+  qs('#approvalTableBody') && (qs('#approvalTableBody').innerHTML = rows.length ? rows.map(row => {
+    const group = row[1] === 'invoice' ? 'invoice' : 'quotation';
+    return `
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[2])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(getCustomerName(row[4]))}</div><div class="text-[11px] text-slate-400">${esc(row[0])}</div></td>
+        <td class="px-5 pt-3 pb-1 text-slate-700 dark:text-slate-200">${row[1] === 'invoice' ? 'ใบแจ้งหนี้' : 'ใบเสนอราคา'}</td>
+        <td class="px-5 pt-3 pb-1 text-slate-700 dark:text-slate-200">${esc(row[5] || '-')}</td>
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-white">${money(row[13])}</td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(row[16])}</td>
+      </tr>
+      ${renderStatusRow(6, row[16], group, row[22] || '')}
+      ${renderActionRow(6, approvalActions(row))}`;
+  }).join('') : renderEmptyRow(6, 'ไม่มีเอกสารรออนุมัติ', 'fa-circle-check'));
+
+  qs('#approvalList') && (qs('#approvalList').innerHTML = rows.length ? rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[2],
+    subtitle: getCustomerName(row[4]),
+    status: row[16],
+    group: row[1] === 'invoice' ? 'invoice' : 'quotation',
+    amount: money(row[13]),
+    fields: [
+      ['ลูกค้า', esc(getCustomerName(row[4]))],
+      ['วันที่', esc(row[5] || '-')],
+      ['ประเภท', row[1] === 'invoice' ? 'ใบแจ้งหนี้' : 'ใบเสนอราคา'],
+      ['ผู้สร้าง', esc(row[17] || '-')]
+    ],
+    note: row[22] || '',
+    actions: approvalActions(row)
+  })).join('') : renderEmptyCard('ไม่มีเอกสารรออนุมัติ', 'fa-circle-check'));
+}
+
+const updateMasterStats = (prefix, rows) => {
+  setText(prefix + 'StatTotal', rows.length);
+  setText(prefix + 'StatActive', rows.filter(row => masterRowStatus(row) === 'active').length);
+  setText(prefix + 'StatInactive', rows.filter(row => masterRowStatus(row) === 'inactive').length);
+};
+
+const renderMasterDataPage = ({ key, prefix, rows, tableBodyId, cardBodyId, paginationId, searchId, statusId, filterBtnsId, emptyText, emptyIcon, nameLabel, openFn, deleteFn }) => {
+  updateMasterStats(prefix, rows);
+  renderStatusFilterButtons(filterBtnsId, statusId, STATUS_FILTERS.master, `render${key[0].toUpperCase() + key.slice(1)}`, key);
+  const query = (qs('#' + searchId)?.value || '').toLowerCase();
+  const status = qs('#' + statusId)?.value || '';
+  const filtered = rows
+    .filter(row => {
+      const text = row.join(' ').toLowerCase();
+      const rowStatus = masterRowStatus(row);
+      return (!query || text.includes(query)) && (!status || rowStatus === status);
+    })
+    .sort((a, b) => {
+      const diff = statusOrder(masterRowStatus(a), 'master') - statusOrder(masterRowStatus(b), 'master');
+      return diff || String(a[1] || '').localeCompare(String(b[1] || ''), 'th');
+    });
+  const page = paginate(key, filtered);
+  updateListCount(prefix, page);
+  let lastGroup = '';
+
+  qs('#' + tableBodyId) && (qs('#' + tableBodyId).innerHTML = page.rows.length ? page.rows.map(row => {
+    const statusValue = masterRowStatus(row);
+    const groupRow = statusValue !== lastGroup ? renderGroupRow(4, statusMeta(statusValue).label) : '';
+    lastGroup = statusValue;
+    const actions = Permissions.can('manage_users') ? [
+      `<button class="btn-sm btn-ghost" onclick="${openFn}('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      `<button class="btn-sm btn-danger" onclick="${deleteFn}('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ] : [];
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[0])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(row[1])}</div><div class="text-[11px] text-slate-400">${esc(nameLabel)}</div></td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(statusValue)}</td>
+        <td class="px-5 pt-3 pb-1 text-slate-600 dark:text-slate-300">${esc(masterRowDate(row))}</td>
+      </tr>
+      ${renderStatusRow(4, statusValue, 'master')}
+      ${renderActionRow(4, actions)}`;
+  }).join('') : renderEmptyRow(4, emptyText, emptyIcon));
+
+  qs('#' + cardBodyId) && (qs('#' + cardBodyId).innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[1],
+    subtitle: row[0],
+    status: masterRowStatus(row),
+    group: 'master',
+    fields: [
+      ['ประเภทข้อมูล', esc(nameLabel)],
+      ['วันที่สร้าง', esc(masterRowDate(row))],
+      ['รหัส', esc(row[0] || '-')],
+      ['สถานะ', esc(statusMeta(masterRowStatus(row)).label)]
+    ],
+    actions: Permissions.can('manage_users') ? [
+      `<button class="btn-sm btn-ghost" onclick="${openFn}('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      `<button class="btn-sm btn-danger" onclick="${deleteFn}('${row[0]}')"><i class="fa-solid fa-trash"></i>ปิดใช้งาน</button>`
+    ] : []
+  })).join('') : renderEmptyCard(emptyText, emptyIcon));
+
+  qs('#' + paginationId) && (qs('#' + paginationId).innerHTML = paginationHtml(key, page.pages));
+};
+
+function renderDepartments() {
+  renderMasterDataPage({
+    key: 'departments',
+    prefix: 'department',
+    rows: allDataDepartments || [],
+    tableBodyId: 'departmentTableBody',
+    cardBodyId: 'departmentCardBody',
+    paginationId: 'departmentPagination',
+    searchId: 'departmentSearchInput',
+    statusId: 'departmentStatusFilter',
+    filterBtnsId: 'departmentStatusFilterBtns',
+    emptyText: 'ไม่พบข้อมูลฝ่าย',
+    emptyIcon: 'fa-building-user',
+    nameLabel: 'ฝ่าย',
+    openFn: 'openDepartmentForm',
+    deleteFn: 'askDeleteDepartment'
+  });
+}
+
+function renderPositions() {
+  renderMasterDataPage({
+    key: 'positions',
+    prefix: 'position',
+    rows: allDataPositions || [],
+    tableBodyId: 'positionTableBody',
+    cardBodyId: 'positionCardBody',
+    paginationId: 'positionPagination',
+    searchId: 'positionSearchInput',
+    statusId: 'positionStatusFilter',
+    filterBtnsId: 'positionStatusFilterBtns',
+    emptyText: 'ไม่พบข้อมูลตำแหน่ง',
+    emptyIcon: 'fa-id-badge',
+    nameLabel: 'ตำแหน่ง',
+    openFn: 'openPositionForm',
+    deleteFn: 'askDeletePosition'
+  });
+}
+
+function openDepartmentForm(id = '') { openSheet('departmentSheet', { id }); }
+window.modalInit_departmentSheet = ({ id }) => {
+  const row = (allDataDepartments || []).find(item => item[0] === id);
+  qs('#departmentForm')?.reset();
+  qs('#departmentId').value = row?.[0] || '';
+  qs('#departmentSheetTitle').textContent = row ? 'แก้ไขฝ่าย' : 'เพิ่มฝ่าย';
+  qs('#departmentStatus').value = masterRowStatus(row);
+  if (!row) return;
+  qs('#departmentName').value = row[1] || '';
+};
+
+const submitDepartmentForm = () => {
+  const id = qs('#departmentId').value;
+  const payload = {
+    userId: currentUserId(),
+    department_id: id,
+    key: id,
+    department_name: qs('#departmentName').value.trim(),
+    status: qs('#departmentStatus').value
+  };
+  if (!payload.department_name) return showToast('กรุณากรอกชื่อฝ่าย', false, 'error');
+  return runWrite(id ? 'updateDepartment' : 'addDepartment', payload, id ? 'บันทึกฝ่ายสำเร็จ' : 'เพิ่มฝ่ายสำเร็จ', [updateSpecificDataDepartments]);
+};
+
+const askDeleteDepartment = (departmentId) => openConfirmDelete({
+  title: 'ปิดใช้งานฝ่าย',
+  message: 'ต้องการเปลี่ยนสถานะฝ่ายนี้เป็น inactive หรือไม่',
+  buttonText: 'ปิดใช้งาน',
+  onConfirm: () => runWrite('deleteDepartment', { userId: currentUserId(), departmentId }, 'ปิดใช้งานฝ่ายสำเร็จ', [updateSpecificDataDepartments], false)
+});
+
+function openPositionForm(id = '') { openSheet('positionSheet', { id }); }
+window.modalInit_positionSheet = ({ id }) => {
+  const row = (allDataPositions || []).find(item => item[0] === id);
+  qs('#positionForm')?.reset();
+  qs('#positionId').value = row?.[0] || '';
+  qs('#positionSheetTitle').textContent = row ? 'แก้ไขตำแหน่ง' : 'เพิ่มตำแหน่ง';
+  qs('#positionStatus').value = masterRowStatus(row);
+  if (!row) return;
+  qs('#positionName').value = row[1] || '';
+};
+
+const submitPositionForm = () => {
+  const id = qs('#positionId').value;
+  const payload = {
+    userId: currentUserId(),
+    position_id: id,
+    key: id,
+    position_name: qs('#positionName').value.trim(),
+    status: qs('#positionStatus').value
+  };
+  if (!payload.position_name) return showToast('กรุณากรอกชื่อตำแหน่ง', false, 'error');
+  return runWrite(id ? 'updatePosition' : 'addPosition', payload, id ? 'บันทึกตำแหน่งสำเร็จ' : 'เพิ่มตำแหน่งสำเร็จ', [updateSpecificDataPositions]);
+};
+
+const askDeletePosition = (positionId) => openConfirmDelete({
+  title: 'ปิดใช้งานตำแหน่ง',
+  message: 'ต้องการเปลี่ยนสถานะตำแหน่งนี้เป็น inactive หรือไม่',
+  buttonText: 'ปิดใช้งาน',
+  onConfirm: () => runWrite('deletePosition', { userId: currentUserId(), positionId }, 'ปิดใช้งานตำแหน่งสำเร็จ', [updateSpecificDataPositions], false)
+});
+
+function renderUsers() {
+  const sourceRows = allDataUsers || [];
+  updateStatusStats('user', sourceRows, 10, { StatActive: 'active', StatInactive: 'inactive' });
+  renderStatusFilterButtons('userStatusFilterBtns', 'userStatusFilter', STATUS_FILTERS.master, 'renderUsers', 'users');
+  const query = (qs('#userSearchInput')?.value || '').toLowerCase();
+  const status = qs('#userStatusFilter')?.value || '';
+  const rows = sortByStatus(sourceRows.filter(row => {
+    const text = [
+      row.join(' '),
+      getUserRoleName(row[0]),
+      getDepartmentName(row[6]),
+      getPositionName(row[7])
+    ].join(' ').toLowerCase();
+    return (!query || text.includes(query)) && (!status || row[10] === status);
+  }), 10, 'user');
+  const page = paginate('users', rows);
+  updateListCount('user', page);
+  let lastGroup = '';
+  qs('#userTableBody') && (qs('#userTableBody').innerHTML = page.rows.length ? page.rows.map(row => {
+    const group = row[10] || '';
+    const groupRow = group !== lastGroup ? renderGroupRow(5, statusMeta(group).label) : '';
+    lastGroup = group;
+    return `${groupRow}
+      <tr class="list-row-main">
+        <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[0])}</td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-800 dark:text-slate-100">${esc(row[4])} ${esc(row[5])}</div><div class="text-[11px] text-slate-400">${esc(row[1])}</div></td>
+        <td class="px-5 pt-3 pb-1"><div class="font-semibold text-slate-700 dark:text-slate-200">${esc(getUserRoleName(row[0]))}</div><div class="text-[11px] text-slate-400">${esc(getDepartmentName(row[6]))} / ${esc(getPositionName(row[7]))}</div></td>
+        <td class="px-5 pt-3 pb-1">${statusBadge(row[10])}</td>
+        <td class="px-5 pt-3 pb-1 text-slate-600 dark:text-slate-300">${esc(row[3])}</td>
+      </tr>
+      ${renderStatusRow(5, row[10], 'user', row[12] ? 'สถานะเข้าใช้งาน: ' + row[12] : '')}
+      ${renderActionRow(5, [Permissions.can('manage_users') && `<button class="btn-sm btn-ghost" onclick="openUserForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button><button class="btn-sm btn-danger" onclick="askDeleteUser('${row[0]}')"><i class="fa-solid fa-ban"></i>ปิดใช้งาน</button>`])}`;
+  }).join('') : renderEmptyRow(5, 'ไม่พบผู้ใช้งาน', 'fa-users-gear'));
+  qs('#userCardBody') && (qs('#userCardBody').innerHTML = page.rows.length ? page.rows.map(row => mobileRecordCard({
+    id: row[0],
+    title: `${row[4] || ''} ${row[5] || ''}`.trim() || row[1],
+    subtitle: row[1],
+    status: row[10],
+    group: 'user',
+    fields: [
+      ['Role', esc(getUserRoleName(row[0]))],
+      ['ฝ่าย', esc(getDepartmentName(row[6]))],
+      ['ตำแหน่ง', esc(getPositionName(row[7]))],
+      ['อีเมล', esc(row[3] || '-')]
+    ],
+    note: row[12] ? 'สถานะเข้าใช้งาน: ' + row[12] : '',
+    actions: Permissions.can('manage_users') ? [
+      `<button class="btn-sm btn-ghost" onclick="openUserForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`,
+      `<button class="btn-sm btn-danger" onclick="askDeleteUser('${row[0]}')"><i class="fa-solid fa-ban"></i>ปิดใช้งาน</button>`
+    ] : []
+  })).join('') : renderEmptyCard('ไม่พบผู้ใช้งาน', 'fa-users-gear'));
+  qs('#userPagination') && (qs('#userPagination').innerHTML = paginationHtml('users', page.pages));
+}
+
+function renderRoles() {
+  qs('#roleList') && (qs('#roleList').innerHTML = (allDataRoles || []).length ? (allDataRoles || []).map(row => mobileRecordCard({
+    id: row[0],
+    title: row[1],
+    subtitle: row[0],
+    fields: [
+      ['รหัส Role', esc(row[0] || '-')],
+      ['คำอธิบาย', esc(row[2] || '-')]
+    ],
+    actions: Permissions.can('manage_users') ? [`<button class="btn-sm btn-ghost" onclick="openRoleForm('${row[0]}')"><i class="fa-solid fa-pen"></i>แก้ไข</button>`] : []
+  })).join('') : renderEmptyCard('ไม่พบ Role', 'fa-user-shield'));
+}
+
+const fillRoleSelects = () => {
+  const options = (allDataRoles || []).map(row => `<option value="${esc(row[0])}">${esc(row[1])}</option>`).join('');
+  qs('#userRole') && (qs('#userRole').innerHTML = options);
+};
+
+const fillDepartmentPositionSelects = () => {
+  const deptOptions = ['<option value="">เลือกฝ่าย</option>'].concat((allDataDepartments || []).filter(isActiveMasterRow).map(row => `<option value="${esc(row[0])}">${esc(row[1])}</option>`)).join('');
+  const posOptions = ['<option value="">เลือกตำแหน่ง</option>'].concat((allDataPositions || []).filter(isActiveMasterRow).map(row => `<option value="${esc(row[0])}">${esc(row[1])}</option>`)).join('');
+  qs('#userDepartment') && (qs('#userDepartment').innerHTML = deptOptions);
+  qs('#userPosition') && (qs('#userPosition').innerHTML = posOptions);
+};
+
+function openUserForm(id = '') { openSheet('userSheet', { id }); }
+window.modalInit_userSheet = ({ id }) => {
+  qs('#userForm')?.reset();
+  fillRoleSelects();
+  fillDepartmentPositionSelects();
+  const row = (allDataUsers || []).find(item => item[0] === id);
+  qs('#userTargetId').value = row?.[0] || '';
+  qs('#userSheetTitle').textContent = row ? 'แก้ไขผู้ใช้' : 'เพิ่มผู้ใช้';
+  if (!row) return;
+  qs('#userUsername').value = row[1] || '';
+  qs('#userEmail').value = row[3] || '';
+  qs('#userFirstName').value = row[4] || '';
+  qs('#userLastName').value = row[5] || '';
+  qs('#userDepartment').value = row[6] || '';
+  qs('#userPosition').value = row[7] || '';
+  qs('#userRole').value = getUserRoleId(row[0]) || '';
+  qs('#userStatus').value = row[10] || 'active';
+};
+
+const submitUserForm = () => {
+  const id = qs('#userTargetId').value;
+  const payload = {
+    userId: currentUserId(),
+    targetUserId: id,
+    key: id,
+    username: qs('#userUsername').value.trim(),
+    password: qs('#userPassword').value,
+    firstName: qs('#userFirstName').value.trim(),
+    lastName: qs('#userLastName').value.trim(),
+    email: qs('#userEmail').value.trim(),
+    role_id: qs('#userRole').value,
+    department: qs('#userDepartment').value,
+    positions: qs('#userPosition').value,
+    status: qs('#userStatus').value
+  };
+  return runWrite(id ? 'updateUser' : 'addUser', payload, id ? 'บันทึกผู้ใช้สำเร็จ' : 'เพิ่มผู้ใช้สำเร็จ', [
+    updateSpecificDataUsers,
+    updateSpecificDataUserRoles,
+    updateSpecificDataRolePermissions
+  ]);
+};
+
+const askDeleteUser = (targetUserId) => openConfirmDelete({ title: 'ปิดใช้งานผู้ใช้', message: 'ต้องการเปลี่ยนสถานะผู้ใช้นี้เป็น inactive หรือไม่', buttonText: 'ปิดใช้งาน', onConfirm: () => runWrite('deleteUser', { userId: currentUserId(), targetUserId }, 'ปิดใช้งานผู้ใช้สำเร็จ', [updateSpecificDataUsers], false) });
+
+function openRoleForm(id = '') { openSheet('roleSheet', { id }); }
+
+const roleCheckboxHtml = (key, label, checked) => `
+  <label class="check-card">
+    <span class="ios-checkbox">
+      <input type="checkbox" id="role_${key}" ${checked ? 'checked' : ''}>
+      <span class="checkbox-wrapper">
+        <span class="checkbox-bg"></span>
+        <svg fill="none" viewBox="0 0 24 24" class="checkbox-icon">
+          <path stroke-linejoin="round" stroke-linecap="round" stroke-width="3" stroke="currentColor" d="M4 12L10 18L20 6" class="check-path"></path>
+        </svg>
+      </span>
+    </span>
+    <span class="check-card-text">${esc(label)}</span>
+  </label>
+`;
+
+window.modalInit_roleSheet = ({ id }) => {
+  const row = (allDataRoles || []).find(item => item[0] === id);
+  qs('#roleForm')?.reset();
+  qs('#roleId').value = row?.[0] || '';
+  qs('#roleSheetTitle').textContent = row ? 'แก้ไข Role' : 'เพิ่ม Role';
+  const actionRows = (allDataRoleActions || []).filter(actionRow => row && actionRow[0] === row[0]);
+  const hasAction = (actions) => actions.some(action => actionRows.some(actionRow => actionRow[1] === action && String(actionRow[2]).toLowerCase() === 'true'));
+  const fieldActions = {
+    can_manage_users: ['manage_users'],
+    can_manage_customers: ['manage_customers'],
+    can_manage_products: ['manage_products'],
+    can_create_quote: ['create_quote', 'edit_quote', 'submit_quote'],
+    can_approve_quote: ['approve_quote', 'reject_quote'],
+    can_create_invoice: ['convert_quote', 'create_invoice', 'edit_invoice'],
+    can_approve_invoice: ['approve_invoice'],
+    can_record_payment: ['record_payment', 'issue_receipt', 'upload_slip'],
+    can_cancel_doc: ['cancel_doc'],
+    can_print_doc: ['print_doc'],
+    can_view_report: ['view_report']
+  };
+  qs('#roleActionChecks').innerHTML = ROLE_COLUMNS.map(([key, label]) => roleCheckboxHtml(key, label, !!(row && hasAction(fieldActions[key] || [])))).join('');
+  if (!row) return;
+  qs('#roleName').value = row[1] || '';
+  qs('#roleDesc').value = row[2] || '';
+  qs('#roleStatus').value = 'active';
+};
+
+const submitRoleForm = () => {
+  const id = qs('#roleId').value;
+  const payload = {
+    userId: currentUserId(),
+    role_id: id,
+    role_name: qs('#roleName').value.trim(),
+    role_desc: qs('#roleDesc').value.trim(),
+    status: qs('#roleStatus').value
+  };
+  ROLE_COLUMNS.forEach(([key]) => payload[key] = qs('#role_' + key)?.checked || false);
+  return runWrite(id ? 'updateRole' : 'addRole', payload, id ? 'บันทึก Role สำเร็จ' : 'เพิ่ม Role สำเร็จ', [
+    updateSpecificDataRoles,
+    updateSpecificDataRoleActions,
+    updateSpecificDataRolePermissions
+  ]);
+};
+
+function renderDashboard() {
+  const invoices = (allDataDocuments || []).filter(row => row[1] === 'invoice');
+  const pending = (allDataDocuments || []).filter(row => row[16] === 'pending_approval');
+  qs('#dashTotalCustomers') && (qs('#dashTotalCustomers').textContent = (allDataCustomers || []).length);
+  qs('#dashTotalProducts') && (qs('#dashTotalProducts').textContent = (allDataProducts || []).length);
+  qs('#dashOutstanding') && (qs('#dashOutstanding').textContent = money(invoices.reduce((sum, row) => sum + num(row[15]), 0)));
+  qs('#dashPendingApproval') && (qs('#dashPendingApproval').textContent = pending.length);
+  qs('#dashRecentDocs') && (qs('#dashRecentDocs').innerHTML = (allDataDocuments || []).slice(-8).reverse().map(row => mobileRecordCard({
+    id: row[0],
+    title: row[2],
+    subtitle: getCustomerName(row[4]),
+    status: row[16],
+    group: row[1] === 'invoice' ? 'invoice' : 'quotation',
+    amount: money(row[13]),
+    fields: [
+      ['ลูกค้า', esc(getCustomerName(row[4]))],
+      ['วันที่', esc(row[5] || '-')]
+    ],
+    note: row[22] || ''
+  })).join('') || renderEmptyCard('ยังไม่มีเอกสาร', 'fa-file-lines'));
+  const grouped = {};
+  (allDataDocuments || []).forEach(row => grouped[row[16]] = (grouped[row[16]] || 0) + 1);
+  qs('#dashStatusSummary') && (qs('#dashStatusSummary').innerHTML = Object.entries(grouped).map(([status, count]) => `<div class="rounded-xl border border-[var(--border-color)] p-3 bg-white/40 dark:bg-slate-800/30"><div class="flex items-center justify-between gap-3 mb-2">${statusBadge(status)}<span class="font-bold">${count}</span></div>${statusBatteryBar(status, statusGroupFor(status))}</div>`).join('') || renderEmptyCard('ยังไม่มีข้อมูล', 'fa-chart-simple'));
+}
+
+const parseReportDate = (value) => {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  const text = String(value).trim();
+  const datePart = text.split(/\s+/)[0];
+  const parts = datePart.split(/[/-]/).map(part => Number(part));
+  if (parts.length === 3 && parts.every(part => Number.isFinite(part))) {
+    const [day, month, rawYear] = parts;
+    const year = rawYear < 100 ? rawYear + 2000 : rawYear;
+    const parsed = new Date(year, month - 1, day);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const fallback = new Date(text);
+  return Number.isNaN(fallback.getTime()) ? null : new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate());
+};
+
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const endOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+
+const getReportRangeMeta = () => REPORT_RANGES.find(item => item.key === reportRange) || REPORT_RANGES[2];
+
+const getReportDateWindow = () => {
+  const end = endOfDay(new Date());
+  if (reportRange === 'all') return { start: null, end };
+  const start = startOfDay(new Date());
+  if (reportRange === '7d') start.setDate(start.getDate() - 6);
+  if (reportRange === 'month') start.setMonth(start.getMonth() - 1);
+  if (reportRange === 'quarter') start.setMonth(start.getMonth() - 3);
+  if (reportRange === 'half') start.setMonth(start.getMonth() - 6);
+  if (reportRange === 'year') start.setFullYear(start.getFullYear() - 1);
+  return { start, end };
+};
+
+const isInReportRange = (row, dateIndex) => {
+  if (reportRange === 'all') return true;
+  const date = parseReportDate(row?.[dateIndex]);
+  if (!date) return false;
+  const { start, end } = getReportDateWindow();
+  return (!start || date >= start) && date <= end;
+};
+
+const renderReportRangeControls = () => {
+  const wrap = qs('#reportRangeBtns');
+  if (!wrap) return;
+  wrap.innerHTML = REPORT_RANGES.map(item => `
+    <button type="button" class="status-filter-btn ${item.key === reportRange ? 'active' : ''}" onclick="setReportRange('${item.key}')">
+      <i class="fa-solid ${item.icon}"></i>${esc(item.label)}
+    </button>
+  `).join('');
+  const label = qs('#reportRangeLabel');
+  if (label) label.textContent = `(${getReportRangeMeta().label})`;
+};
+
+const setReportRange = (range) => {
+  reportRange = REPORT_RANGES.some(item => item.key === range) ? range : 'month';
+  localStorage.setItem('salesReportRange', reportRange);
+  renderReports();
+};
+
+const compactMoney = (value) => {
+  const amount = Number(value || 0);
+  const abs = Math.abs(amount);
+  if (abs >= 1000000) return (amount / 1000000).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'M';
+  if (abs >= 1000) return (amount / 1000).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'K';
+  return amount.toLocaleString('th-TH', { maximumFractionDigits: 0 });
+};
+
+const destroyReportChart = (key) => {
+  if (!reportCharts[key]) return;
+  try { reportCharts[key].destroy(); } catch (_) {}
+  delete reportCharts[key];
+};
+
+const reportColor = (value) => {
+  const text = String(value || '');
+  const match = text.match(/^var\((--[^)]+)\)$/);
+  return match ? getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || text : text;
+};
+
+const renderChartEmpty = (key, selector, message, icon = 'fa-chart-simple') => {
+  destroyReportChart(key);
+  const el = qs(selector);
+  if (el) el.innerHTML = renderEmptyCard(message, icon);
+};
+
+const reportChartBaseOptions = (height = 320) => {
+  const dark = document.documentElement.classList.contains('dark');
+  return {
+    chart: {
+      height,
+      toolbar: { show: false },
+      fontFamily: 'Prompt, Arial, sans-serif',
+      foreColor: dark ? '#cbd5e1' : '#475569'
+    },
+    theme: { mode: dark ? 'dark' : 'light' },
+    grid: { borderColor: dark ? '#334155' : '#e2e8f0', strokeDashArray: 4 },
+    dataLabels: { enabled: false },
+    tooltip: {
+      theme: dark ? 'dark' : 'light',
+      y: { formatter: value => money(value) }
+    }
+  };
+};
+
+const renderApexReportChart = (key, selector, options) => {
+  const el = qs(selector);
+  if (!el) return;
+  if (typeof ApexCharts === 'undefined') {
+    renderChartEmpty(key, selector, 'โหลดกราฟไม่สำเร็จ', 'fa-chart-line');
+    return;
+  }
+  destroyReportChart(key);
+  el.innerHTML = '';
+  reportCharts[key] = new ApexCharts(el, options);
+  reportCharts[key].render();
+};
+
+const reportTrendKey = (date, groupByMonth) => {
+  const key = groupByMonth
+    ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+    : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const label = groupByMonth
+    ? date.toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })
+    : date.toLocaleDateString('th-TH', { day: '2-digit', month: 'short' });
+  return { key, label, time: date.getTime() };
+};
+
+const renderReportCharts = ({ docs, invoices, payments, topCustomers }) => {
+  const reportsPage = qs('#page-reports');
+  if (!reportsPage || reportsPage.classList.contains('hidden')) return;
+
+  const groupByMonth = ['quarter', 'half', 'year', 'all'].includes(reportRange);
+  const trend = {};
+  const addTrend = (dateValue, field, amount) => {
+    const date = parseReportDate(dateValue);
+    if (!date) return;
+    const bucket = reportTrendKey(date, groupByMonth);
+    trend[bucket.key] ||= { ...bucket, sales: 0, paid: 0 };
+    trend[bucket.key][field] += num(amount);
+  };
+  invoices.forEach(row => addTrend(row[5], 'sales', row[13]));
+  payments.forEach(row => addTrend(row[5], 'paid', row[7]));
+  const trendRows = Object.values(trend).sort((a, b) => a.time - b.time);
+  if (trendRows.length) {
+    renderApexReportChart('revenue', '#reportRevenueChart', {
+      ...reportChartBaseOptions(330),
+      chart: { ...reportChartBaseOptions(330).chart, type: 'area' },
+      stroke: { curve: 'smooth', width: 3 },
+      fill: { type: 'gradient', gradient: { opacityFrom: 0.28, opacityTo: 0.04 } },
+      colors: ['#3c8cf3', '#05be8a'],
+      series: [
+        { name: 'ยอดเอกสาร', data: trendRows.map(row => row.sales) },
+        { name: 'รับชำระ', data: trendRows.map(row => row.paid) }
+      ],
+      xaxis: { categories: trendRows.map(row => row.label), labels: { rotate: -25 } },
+      yaxis: { labels: { formatter: compactMoney } },
+      legend: { position: 'top', horizontalAlign: 'left' }
+    });
+  } else {
+    renderChartEmpty('revenue', '#reportRevenueChart', 'ยังไม่มีข้อมูลในช่วงเวลานี้', 'fa-chart-line');
+  }
+
+  const statusGroups = {};
+  docs.forEach(row => {
+    const status = row[16] || 'draft';
+    statusGroups[status] = (statusGroups[status] || 0) + 1;
+  });
+  const statusRows = Object.entries(statusGroups);
+  if (statusRows.length) {
+    renderApexReportChart('status', '#reportStatusChart', {
+      ...reportChartBaseOptions(330),
+      chart: { ...reportChartBaseOptions(330).chart, type: 'donut' },
+      labels: statusRows.map(([status]) => statusMeta(status).label),
+      series: statusRows.map(([, count]) => count),
+      colors: statusRows.map(([status]) => reportColor(statusMeta(status).color)),
+      legend: { position: 'bottom' },
+      plotOptions: { pie: { donut: { size: '62%' } } },
+      tooltip: { y: { formatter: value => `${value} รายการ` } }
+    });
+  } else {
+    renderChartEmpty('status', '#reportStatusChart', 'ยังไม่มีสถานะเอกสาร', 'fa-chart-pie');
+  }
+
+  if (topCustomers.length) {
+    renderApexReportChart('customers', '#reportCustomerChart', {
+      ...reportChartBaseOptions(Math.max(320, topCustomers.length * 46 + 120)),
+      chart: { ...reportChartBaseOptions(320).chart, type: 'bar', height: Math.max(320, topCustomers.length * 46 + 120) },
+      plotOptions: { bar: { horizontal: true, borderRadius: 6, barHeight: '58%' } },
+      colors: ['#745af2'],
+      series: [{ name: 'ยอดเอกสาร', data: topCustomers.map(([, item]) => item.amount) }],
+      xaxis: {
+        categories: topCustomers.map(([customerId]) => getCustomerName(customerId)),
+        labels: { formatter: compactMoney }
+      },
+      yaxis: { labels: { maxWidth: 240 } },
+      tooltip: { y: { formatter: value => money(value) } }
+    });
+  } else {
+    renderChartEmpty('customers', '#reportCustomerChart', 'ยังไม่มีข้อมูลลูกค้าในช่วงเวลานี้', 'fa-users');
+  }
+};
+
+function renderReports() {
+  renderReportRangeControls();
+  const docs = (allDataDocuments || []).filter(row => isInReportRange(row, 5));
+  const invoices = docs.filter(row => row[1] === 'invoice' && row[16] !== 'cancelled');
+  const payments = (allDataPayments || []).filter(row => isInReportRange(row, 5));
+  const completedPayments = payments.filter(row => row[11] !== 'cancelled');
+  const pendingDocs = docs.filter(row => row[16] === 'pending_approval');
+  const totalSales = invoices.reduce((sum, row) => sum + num(row[13]), 0);
+  const paidAmount = completedPayments.reduce((sum, row) => sum + num(row[7]), 0);
+  const outstanding = invoices.reduce((sum, row) => sum + num(row[15]), 0);
+
+  setText('reportTotalSales', money(totalSales));
+  setText('reportPaidAmount', money(paidAmount));
+  setText('reportOutstandingAmount', money(outstanding));
+  setText('reportPendingDocs', pendingDocs.length);
+
+  const statusGroups = {};
+  docs.forEach(row => {
+    const key = row[16] || 'draft';
+    if (!statusGroups[key]) statusGroups[key] = { count: 0, amount: 0 };
+    statusGroups[key].count += 1;
+    statusGroups[key].amount += num(row[13]);
+  });
+  qs('#reportStatusSummary') && (qs('#reportStatusSummary').innerHTML = Object.entries(statusGroups).length ? Object.entries(statusGroups).map(([status, item]) => `
+    <div class="rounded-xl border border-[var(--border-color)] p-3 bg-white/40 dark:bg-slate-800/30">
+      <div class="flex items-center justify-between gap-3 mb-2">
+        ${statusBadge(status)}
+        <div class="text-right"><div class="font-bold">${item.count}</div><div class="text-[11px] text-slate-400">${money(item.amount)}</div></div>
+      </div>
+      ${statusBatteryBar(status, statusGroupFor(status))}
+    </div>
+  `).join('') : renderEmptyCard('ยังไม่มีข้อมูลรายงาน', 'fa-chart-simple'));
+
+  const customerTotals = {};
+  invoices.forEach(row => {
+    const customerId = row[4] || '';
+    if (!customerId) return;
+    if (!customerTotals[customerId]) customerTotals[customerId] = { amount: 0, docs: 0 };
+    customerTotals[customerId].amount += num(row[13]);
+    customerTotals[customerId].docs += 1;
+  });
+  const topCustomers = Object.entries(customerTotals)
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .slice(0, 5);
+  qs('#reportTopCustomers') && (qs('#reportTopCustomers').innerHTML = topCustomers.length ? topCustomers.map(([customerId, item], index) => mobileRecordCard({
+    id: customerId,
+    title: getCustomerName(customerId),
+    subtitle: `อันดับ ${index + 1}`,
+    amount: money(item.amount),
+    fields: [
+      ['จำนวนเอกสาร', item.docs],
+      ['รหัสลูกค้า', esc(customerId || '-')]
+    ]
+  })).join('') : renderEmptyCard('ยังไม่มีข้อมูลลูกค้า', 'fa-users'));
+
+  const recentPayments = [...payments].slice(-10).reverse();
+  qs('#reportPaymentTableBody') && (qs('#reportPaymentTableBody').innerHTML = recentPayments.length ? recentPayments.map(row => `
+    <tr class="list-row-main">
+      <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-slate-100">${esc(row[1] || row[0])}</td>
+      <td class="px-5 pt-3 pb-1">${esc(getDocNo(row[2]))}</td>
+      <td class="px-5 pt-3 pb-1">${esc(getDocNo(row[3]))}</td>
+      <td class="px-5 pt-3 pb-1 text-slate-700 dark:text-slate-200">${esc(row[5] || '-')}</td>
+      <td class="px-5 pt-3 pb-1 font-bold text-slate-800 dark:text-white">${money(row[7])}</td>
+      <td class="px-5 pt-3 pb-1">${statusBadge(row[11] || 'completed')}</td>
+    </tr>
+    ${renderStatusRow(6, row[11] || 'completed', 'payment', row[10] || '')}
+  `).join('') : renderEmptyRow(6, 'ยังไม่มีรายการรับชำระ', 'fa-money-bill-transfer'));
+  qs('#reportPaymentCardBody') && (qs('#reportPaymentCardBody').innerHTML = recentPayments.length ? recentPayments.map(row => mobileRecordCard({
+    id: row[0],
+    title: row[1] || row[0],
+    subtitle: getDocNo(row[2]),
+    status: row[11] || 'completed',
+    group: 'payment',
+    amount: money(row[7]),
+    fields: [
+      ['Invoice', esc(getDocNo(row[2]))],
+      ['Receipt', esc(getDocNo(row[3]))],
+      ['วันที่', esc(row[5] || '-')],
+      ['วิธีชำระ', esc(row[6] || '-')]
+    ],
+    note: row[10] || ''
+  })).join('') : renderEmptyCard('ยังไม่มีรายการรับชำระ', 'fa-money-bill-transfer'));
+
+  renderReportCharts({ docs, invoices, payments: completedPayments, topCustomers });
+}
+
+const buildSettingsForm = () => {
+  const form = qs('#settingsForm');
+  if (!form) return;
+  const longTextKeys = ['address', 'quote_terms', 'invoice_terms', 'receipt_note'];
+  form.innerHTML = SETTING_FORM_KEYS.map(key => {
+    const value = esc(apiConfig[key] || '');
+    const placeholder = esc(SETTING_PLACEHOLDERS[key] || key);
+    const isLongText = longTextKeys.includes(key);
+    const field = isLongText
+      ? `<textarea id="setting_${key}" class="input-base mt-1 min-h-[86px]" placeholder="${placeholder}">${value}</textarea>`
+      : `<input id="setting_${key}" class="input-base mt-1" placeholder="${placeholder}" value="${value}">`;
+    return `<label class="block ${isLongText ? 'md:col-span-2' : ''}"><span class="text-xs font-semibold">${key}</span>${field}</label>`;
+  }).join('');
+};
+
+const submitSettingsForm = () => {
+  if (!Permissions.can('manage_settings')) return showToast('คุณไม่มีสิทธิ์จัดการ Settings', false, 'error');
+  const payload = { userId: currentUserId() };
+  SETTING_FORM_KEYS.forEach(key => payload[key] = qs('#setting_' + key)?.value || '');
+  return runWrite('saveSettings', payload, 'บันทึก Settings สำเร็จ', [], false);
+};
+
+const renderAllPages = () => {
+  renderDashboard();
+  renderCustomers();
+  renderProducts();
+  renderQuotations();
+  renderInvoices();
+  renderPayments();
+  renderApprovals();
+  renderUsers();
+  renderRoles();
+  renderDepartments();
+  renderPositions();
+  renderReports();
+};
+window.renderAllPages = renderAllPages;
+
+const printDocument = (docId) => {
+  const doc = (allDataDocuments || []).find(row => row[0] === docId);
+  if (!doc) return showToast('ไม่พบเอกสาร', false, 'error');
+  const items = (allDataDocumentItems || []).filter(row => row[1] === docId);
+  const customer = (allDataCustomers || []).find(row => row[0] === doc[4]) || [];
+  const approver = (allDataUsers || []).find(row => row[0] === doc[18]) || [];
+  const titleMap = { quotation: 'ใบเสนอราคา', invoice: 'ใบแจ้งหนี้', receipt: 'ใบเสร็จรับเงิน' };
+  const win = window.open('', '_blank', 'width=794,height=1123');
+  if (!win) return showToast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์', false, 'error');
+
+  const docPrint = win.document;
+  docPrint.title = doc[2] || 'Print';
+  docPrint.body.textContent = '';
+
+  const setStyles = (el, styles) => Object.assign(el.style, styles);
+  const make = (tag, text = '', styles = {}) => {
+    const el = docPrint.createElement(tag);
+    if (text) el.textContent = text;
+    setStyles(el, styles);
+    return el;
+  };
+  const cell = (text, alignRight = false, bold = false) => {
+    const td = make('td', text);
+    setStyles(td, {
+      border: '1px solid #ddd',
+      padding: '8px',
+      fontSize: '13px',
+      textAlign: alignRight ? 'right' : 'left',
+      fontWeight: bold ? '700' : '400'
+    });
+    return td;
+  };
+
+  setStyles(docPrint.body, {
+    fontFamily: 'Arial, sans-serif',
+    color: '#111',
+    margin: '0',
+    padding: '32px'
+  });
+
+  const header = make('div');
+  setStyles(header, {
+    display: 'flex',
+    justifyContent: 'space-between',
+    gap: '24px',
+    borderBottom: '2px solid #111',
+    paddingBottom: '16px'
+  });
+
+  const company = make('div');
+  if (apiConfig.logoSystem) {
+    const logo = docPrint.createElement('img');
+    logo.src = apiConfig.logoSystem;
+    setStyles(logo, { width: '72px', height: '72px', objectFit: 'contain' });
+    company.appendChild(logo);
+  }
+  company.appendChild(make('h2', apiConfig.nameThai || apiConfig.nameEng || ''));
+  company.appendChild(make('p', [apiConfig.address || '', apiConfig.taxid ? 'Tax ID: ' + apiConfig.taxid : ''].filter(Boolean).join('\n'), {
+    color: '#666',
+    fontSize: '12px',
+    whiteSpace: 'pre-line'
+  }));
+
+  const title = make('div', '', { textAlign: 'right' });
+  title.appendChild(make('h1', titleMap[doc[1]] || 'เอกสาร'));
+  title.appendChild(make('p', 'เลขที่: ' + (doc[2] || '') + '\nวันที่: ' + (doc[5] || ''), { whiteSpace: 'pre-line' }));
+
+  header.appendChild(company);
+  header.appendChild(title);
+  docPrint.body.appendChild(header);
+
+  docPrint.body.appendChild(make('p', 'ลูกค้า: ' + (customer[2] || '') + '\n' + (customer[6] || ''), {
+    whiteSpace: 'pre-line'
+  }));
+
+  const itemTable = make('table', '', { width: '100%', borderCollapse: 'collapse', marginTop: '20px' });
+  const thead = docPrint.createElement('thead');
+  const headRow = docPrint.createElement('tr');
+  ['รายการ', 'จำนวน', 'หน่วย', 'ราคา', 'ส่วนลด', 'รวม'].forEach(label => {
+    const th = cell(label, false, true);
+    th.style.background = '#f5f5f5';
+    headRow.appendChild(th);
+  });
+  thead.appendChild(headRow);
+  itemTable.appendChild(thead);
+  const tbody = docPrint.createElement('tbody');
+  items.forEach(item => {
+    const tr = docPrint.createElement('tr');
+    tr.appendChild(cell([item[3] || '', item[4] || ''].filter(Boolean).join('\n')));
+    tr.firstChild.style.whiteSpace = 'pre-line';
+    tr.appendChild(cell(item[5] || '', true));
+    tr.appendChild(cell(item[6] || ''));
+    tr.appendChild(cell(money(item[7]), true));
+    tr.appendChild(cell(money(item[8]), true));
+    tr.appendChild(cell(money(item[9]), true));
+    tbody.appendChild(tr);
+  });
+  itemTable.appendChild(tbody);
+  docPrint.body.appendChild(itemTable);
+
+  const summary = make('table', '', { width: '100%', borderCollapse: 'collapse', marginTop: '20px' });
+  [
+    ['Subtotal', money(doc[7]), false],
+    ['Discount', money(doc[8]), false],
+    ['VAT', money(doc[10]), false],
+    ['WHT', money(doc[12]), false],
+    ['Grand Total', money(doc[13]), true]
+  ].forEach(row => {
+    const tr = docPrint.createElement('tr');
+    tr.appendChild(cell(row[0], true, row[2]));
+    tr.appendChild(cell(row[1], true, row[2]));
+    summary.appendChild(tr);
+  });
+  docPrint.body.appendChild(summary);
+
+  if (doc[23]) docPrint.body.appendChild(make('p', doc[23], { color: '#666', fontSize: '12px' }));
+
+  const sign = make('div', '', {
+    display: 'flex',
+    justifyContent: 'space-between',
+    marginTop: '64px'
+  });
+  const maker = make('div', 'ผู้จัดทำ\n\n\n' + (currentUser().firstname || '') + ' ' + (currentUser().lastname || ''), {
+    width: '220px',
+    textAlign: 'center',
+    whiteSpace: 'pre-line',
+    borderTop: '1px solid #111',
+    paddingTop: '8px'
+  });
+  const approverBox = make('div', 'ผู้อนุมัติ\n\n\n' + ((approver[4] || '') + ' ' + (approver[5] || '')).trim(), {
+    width: '220px',
+    textAlign: 'center',
+    whiteSpace: 'pre-line',
+    borderTop: '1px solid #111',
+    paddingTop: '8px'
+  });
+  sign.appendChild(maker);
+  sign.appendChild(approverBox);
+  docPrint.body.appendChild(sign);
+
+  setTimeout(() => {
+    win.focus();
+    win.print();
+  }, 500);
+};
+
+const previewSysImage = (event, previewId) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => qs('#' + previewId).src = e.target.result;
+  reader.readAsDataURL(file);
+};
+
+const handleSysSigUpload = (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    qs('#sysSigPreview').src = e.target.result;
+    qs('#sysSigPreview').classList.remove('hidden');
+    qs('#sysSigUploadPlaceholder').classList.add('hidden');
+  };
+  reader.readAsDataURL(file);
+};
+
+window.modalInit_profileSheet = () => {
+  const user = currentUser();
+  qs('#fUserId').value = user.uiduser || '';
+  qs('#fUsername').value = user.username || '';
+  qs('#fPassword').value = '';
+  qs('#fFirstName').value = user.firstname || '';
+  qs('#fLastName').value = user.lastname || '';
+  qs('#fEmail').value = user.email || '';
+  qs('#sysProfileAvatar').src = user.imgUser || 'https://cdn.jsdelivr.net/gh/EPICCODING17/image/user-1.png';
+  if (user.sigUser) {
+    qs('#sysSigPreview').src = user.sigUser;
+    qs('#sysSigPreview').classList.remove('hidden');
+    qs('#sysSigUploadPlaceholder').classList.add('hidden');
+  }
+};
+
+const saveProfile = async () => {
+  const avatarSrc = qs('#sysProfileAvatar').src;
+  const sigSrc = qs('#sysSigPreview').src;
+  const payload = {
+    uid: qs('#fUserId').value,
+    username: qs('#fUsername').value.trim(),
+    password: qs('#fPassword').value,
+    firstname: qs('#fFirstName').value.trim(),
+    lastname: qs('#fLastName').value.trim(),
+    email: qs('#fEmail').value.trim(),
+    profileCheck: avatarSrc.startsWith('data:image') ? 'upload' : 'url',
+    profileImageDataUrl: avatarSrc,
+    profileFiletype: 'image/png',
+    profileFilename: 'profile_' + qs('#fUsername').value,
+    signatureCheck: sigSrc.startsWith('data:image') ? 'upload' : 'url',
+    signatureImageDataUrl: sigSrc,
+    signatureFiletype: 'image/png',
+    signatureFilename: 'signature_' + qs('#fUsername').value
+  };
+  showLoader();
+  try {
+    const result = await gsRun('updateUserProfile', payload);
+    if (!result?.success) throw new Error(result?.message || 'บันทึกไม่สำเร็จ');
+    const updated = { ...currentUser(), ...result.data };
+    localStorage.setItem('currentUser', JSON.stringify(updated));
+    updateLoginUI(true, updated);
+    await updateSpecificDataUsers();
+    closeSheet();
+    showToast('บันทึกข้อมูลส่วนตัวสำเร็จ', true, 'success');
+  } catch (error) {
+    showToast(error.message, false, 'error');
+  } finally {
+    hideLoader();
+  }
+};
+
+const changeUserStatus = async (newStatus) => {
+  try {
+    await gsRun('updateActionInSheet', currentUserId(), newStatus);
+    const user = { ...currentUser(), action: newStatus };
+    localStorage.setItem('currentUser', JSON.stringify(user));
+    updateStatusUI(newStatus);
+  } catch (error) {
+    showToast(error.message, false, 'error');
+  }
+};
+
+Object.assign(window, {
+  pageState,
+  submitCustomerForm,
+  askDeleteCustomer,
+  openCustomerForm,
+  submitProductForm,
+  askDeleteProduct,
+  openProductForm,
+  fillItemFromProduct,
+  openDocumentForm,
+  submitDocumentForm,
+  submitQuotationAction,
+  approveDocAction,
+  rejectDocAction,
+  convertQuoteAction,
+  cancelDocAction,
+  openPaymentForm,
+  fillPaymentInvoiceBalance,
+  submitPaymentForm,
+  openUserForm,
+  submitUserForm,
+  askDeleteUser,
+  openRoleForm,
+  submitRoleForm,
+  openDepartmentForm,
+  submitDepartmentForm,
+  askDeleteDepartment,
+  openPositionForm,
+  submitPositionForm,
+  askDeletePosition,
+  renderReports,
+  setReportRange,
+  submitSettingsForm,
+  printDocument,
+  previewSysImage,
+  handleSysSigUpload,
+  saveProfile,
+  changeUserStatus,
+  toggleNotify,
+  toggleSound
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+  initTheme();
+  if (typeof window.configSettings === 'function') window.configSettings();
+  syncNotificationControls();
+  initDropdowns();
+  initSidebar();
+  loadRememberedData();
+  if (typeof loadAvatars === 'function') loadAvatars();
+  buildSettingsForm();
+  if (localStorage.getItem('isLoggedIn') === 'true' && !isSessionExpired()) {
+    const user = currentUser();
+    updateLoginUI(true, user);
+    setDisPlayMenu(JSON.parse(localStorage.getItem('userMenus') || '[]'));
+    await loadingData();
+    navigateTo(currentPage);
+  } else {
+    clearUserSession();
+    updateLoginUI(false);
+  }
+});
+</script>
