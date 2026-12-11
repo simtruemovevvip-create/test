@@ -1,0 +1,122 @@
+const getNextOrgMasterId_ = (sheetName, prefix) => {
+  const rows = getRows_(sheetName).slice(1);
+  const max = rows.reduce((highest, row) => {
+    const match = String(row[0] || '').match(new RegExp('^' + prefix + '(\\d+)$'));
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  return prefix + String(max + 1).padStart(3, '0');
+};
+
+const orgMasterNameExists_ = (sheetName, name, exceptId) => {
+  const needle = String(name || '').trim().toLowerCase();
+  if (!needle) return false;
+  return getRows_(sheetName).slice(1).some(row =>
+    String(row[1] || '').trim().toLowerCase() === needle &&
+    String(row[0]) !== String(exceptId || '')
+  );
+};
+
+const setOrgMasterRow_ = (sheetName, rowIndex, id, name, status) => {
+  const sheet = getSheet_(sheetName);
+  const current = sheet.getRange(rowIndex, 1, 1, Math.max(sheet.getLastColumn(), 4)).getValues()[0] || [];
+  sheet.getRange(rowIndex, 1, 1, 4).setValues([[
+    id,
+    name,
+    status || 'active',
+    current[3] || todayText_()
+  ]]);
+};
+
+const addDepartment = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const name = String(obj.department_name || obj.name || '').trim();
+    if (!name) return { success: false, message: 'กรุณากรอกชื่อฝ่าย' };
+    if (orgMasterNameExists_('Departments', name)) return { success: false, message: 'ชื่อฝ่ายนี้มีในระบบแล้ว' };
+
+    const id = getNextOrgMasterId_('Departments', 'DPM-');
+    getSheet_('Departments').appendRow([id, name, obj.status || 'active', todayText_()]);
+    return { success: true, id };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updateDepartment = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const id = obj.department_id || obj.key;
+    const name = String(obj.department_name || obj.name || '').trim();
+    if (!name) return { success: false, message: 'กรุณากรอกชื่อฝ่าย' };
+    if (orgMasterNameExists_('Departments', name, id)) return { success: false, message: 'ชื่อฝ่ายนี้มีในระบบแล้ว' };
+
+    const sheet = getSheet_('Departments');
+    const rowIndex = findRowIndexByKey_(sheet, id);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบฝ่ายนี้' };
+    setOrgMasterRow_('Departments', rowIndex, id, name, obj.status || 'active');
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const deleteDepartment = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const sheet = getSheet_('Departments');
+    const rowIndex = findRowIndexByKey_(sheet, obj.departmentId || obj.department_id || obj.key);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบฝ่ายนี้' };
+    sheet.getRange(rowIndex, 3).setValue('inactive');
+    if (!sheet.getRange(rowIndex, 4).getValue()) sheet.getRange(rowIndex, 4).setValue(todayText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const addPosition = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const name = String(obj.position_name || obj.name || '').trim();
+    if (!name) return { success: false, message: 'กรุณากรอกชื่อตำแหน่ง' };
+    if (orgMasterNameExists_('Positions', name)) return { success: false, message: 'ชื่อตำแหน่งนี้มีในระบบแล้ว' };
+
+    const id = getNextOrgMasterId_('Positions', 'POS-');
+    getSheet_('Positions').appendRow([id, name, obj.status || 'active', todayText_()]);
+    return { success: true, id };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const updatePosition = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const id = obj.position_id || obj.key;
+    const name = String(obj.position_name || obj.name || '').trim();
+    if (!name) return { success: false, message: 'กรุณากรอกชื่อตำแหน่ง' };
+    if (orgMasterNameExists_('Positions', name, id)) return { success: false, message: 'ชื่อตำแหน่งนี้มีในระบบแล้ว' };
+
+    const sheet = getSheet_('Positions');
+    const rowIndex = findRowIndexByKey_(sheet, id);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบตำแหน่งนี้' };
+    setOrgMasterRow_('Positions', rowIndex, id, name, obj.status || 'active');
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
+
+const deletePosition = (obj) => {
+  try {
+    requireAction_(obj.userId, 'manage_users');
+    const sheet = getSheet_('Positions');
+    const rowIndex = findRowIndexByKey_(sheet, obj.positionId || obj.position_id || obj.key);
+    if (rowIndex < 0) return { success: false, message: 'ไม่พบตำแหน่งนี้' };
+    sheet.getRange(rowIndex, 3).setValue('inactive');
+    if (!sheet.getRange(rowIndex, 4).getValue()) sheet.getRange(rowIndex, 4).setValue(todayText_());
+    return { success: true };
+  } catch (e) {
+    return { success: false, message: e.message };
+  }
+};
