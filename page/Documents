@@ -1,0 +1,122 @@
+<section id="page-quotations" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-file-signature text-brand-purple"></i>ใบเสนอราคา
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการใบเสนอราคาและการส่งอนุมัติ</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-purple),#8b7cf6);box-shadow:0 4px 15px rgba(var(--bs-purple-rgb),0.3)" onclick="openDocumentForm('quotation')">
+        <i class="fa-solid fa-plus text-sm"></i>สร้างใบเสนอราคา
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="quotationStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-gray"><div><div id="quotationStatDraft" class="list-stat-value">0</div><div class="list-stat-label">ร่าง</div></div><i class="fa-solid fa-pen list-stat-icon"></i></div>
+      <div class="list-stat-card stat-yellow"><div><div id="quotationStatPending" class="list-stat-value">0</div><div class="list-stat-label">รออนุมัติ</div></div><i class="fa-solid fa-clock list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="quotationStatApproved" class="list-stat-value">0</div><div class="list-stat-label">อนุมัติแล้ว</div></div><i class="fa-solid fa-check list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="quotationStatRejected" class="list-stat-value">0</div><div class="list-stat-label">ไม่อนุมัติ</div></div><i class="fa-solid fa-xmark list-stat-icon"></i></div>
+      <div class="list-stat-card stat-purple"><div><div id="quotationStatConverted" class="list-stat-value">0</div><div class="list-stat-label">แปลงแล้ว</div></div><i class="fa-solid fa-arrow-right-arrow-left list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="quotationStatCancelled" class="list-stat-value">0</div><div class="list-stat-label">ยกเลิก</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="quotationSearchInput" class="list-search-input" placeholder="ค้นหาใบเสนอราคา..." oninput="pageState.quotations.page=1; renderQuotations()">
+      </div>
+      <input type="hidden" id="quotationStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="quotationStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="quotationPageStart">0</span> ถึง <span id="quotationPageEnd">0</span> จาก <span id="quotationPageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[980px]">
+        <thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>วันที่</th><th>ยอดรวม</th><th>ข้อมูลเพิ่มเติม</th><th>สถานะ</th></tr></thead>
+        <tbody id="quotationTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="quotationCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="quotationPageStart2">0</span> ถึง <span id="quotationPageEnd2">0</span> จาก <span id="quotationPageTotal2">0</span> รายการ</div>
+      <div id="quotationPagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<section id="page-invoices" class="page-section hidden">
+  <div class="card-box p-6 shadow-sm border border-gray-100 dark:border-gray-800 theme-sidebar list-panel">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+          <i class="fa-solid fa-file-invoice-dollar text-brand-blue"></i>ใบแจ้งหนี้
+        </h2>
+        <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">จัดการใบแจ้งหนี้และยอดค้างชำระ</p>
+      </div>
+      <button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white transition-all hover:scale-[1.03] active:scale-95" style="background:linear-gradient(to right,var(--bs-blue),#60a5fa);box-shadow:0 4px 15px rgba(var(--bs-blue-rgb),0.3)" onclick="openDocumentForm('invoice')">
+        <i class="fa-solid fa-plus text-sm"></i>สร้างใบแจ้งหนี้
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+      <div class="list-stat-card stat-blue"><div><div id="invoiceStatTotal" class="list-stat-value">0</div><div class="list-stat-label">ทั้งหมด</div></div><i class="fa-solid fa-list-ul list-stat-icon"></i></div>
+      <div class="list-stat-card stat-yellow"><div><div id="invoiceStatUnpaid" class="list-stat-value">0</div><div class="list-stat-label">ค้างชำระ</div></div><i class="fa-solid fa-hourglass-half list-stat-icon"></i></div>
+      <div class="list-stat-card stat-blue"><div><div id="invoiceStatPartial" class="list-stat-value">0</div><div class="list-stat-label">ชำระบางส่วน</div></div><i class="fa-solid fa-chart-pie list-stat-icon"></i></div>
+      <div class="list-stat-card stat-green"><div><div id="invoiceStatPaid" class="list-stat-value">0</div><div class="list-stat-label">ชำระแล้ว</div></div><i class="fa-solid fa-check-double list-stat-icon"></i></div>
+      <div class="list-stat-card stat-red"><div><div id="invoiceStatCancelled" class="list-stat-value">0</div><div class="list-stat-label">ยกเลิก</div></div><i class="fa-solid fa-ban list-stat-icon"></i></div>
+    </div>
+
+    <div class="flex flex-col gap-4 mb-4 w-full">
+      <div class="list-search-wrap">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="invoiceSearchInput" class="list-search-input" placeholder="ค้นหาใบแจ้งหนี้..." oninput="pageState.invoices.page=1; renderInvoices()">
+      </div>
+      <input type="hidden" id="invoiceStatusFilter" value="">
+      <div class="flex flex-wrap gap-2 w-full" id="invoiceStatusFilterBtns"></div>
+    </div>
+
+    <div class="list-count">แสดง <span id="invoicePageStart">0</span> ถึง <span id="invoicePageEnd">0</span> จาก <span id="invoicePageTotal">0</span> รายการ</div>
+    <div class="list-table-wrap hidden md:block">
+      <table class="list-table min-w-[980px]">
+        <thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>วันที่</th><th>ยอดรวม</th><th>คงเหลือ</th><th>สถานะ</th></tr></thead>
+        <tbody id="invoiceTableBody" class="text-[14px] text-slate-700 dark:text-slate-200"></tbody>
+      </table>
+    </div>
+    <div id="invoiceCardBody" class="mobile-list md:hidden"></div>
+    <div class="list-footer">
+      <div class="list-count mb-0">แสดง <span id="invoicePageStart2">0</span> ถึง <span id="invoicePageEnd2">0</span> จาก <span id="invoicePageTotal2">0</span> รายการ</div>
+      <div id="invoicePagination" class="list-pagination"></div>
+    </div>
+  </div>
+</section>
+
+<div id="documentSheet" class="drawer drawer-xl" role="dialog" aria-modal="true">
+  <div class="drawer-header"><div><div id="documentSheetTitle" class="drawer-title">สร้างเอกสาร</div><div class="drawer-subtitle">รายการสินค้า ภาษี หัก ณ ที่จ่าย และหมายเหตุ</div></div><button type="button" class="drawer-close" data-modal-close><i class="fa-solid fa-xmark"></i></button></div>
+  <form id="documentForm" onsubmit="event.preventDefault(); submitDocumentForm();">
+    <div class="drawer-body">
+      <input type="hidden" id="documentId"><input type="hidden" id="documentType">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">ลูกค้า</span><select id="documentCustomer" class="input-base mt-1" required></select></label>
+        <label><span class="text-xs font-semibold">เลขอ้างอิง</span><input id="documentRef" class="input-base mt-1" placeholder="ระบบสร้างให้อัตโนมัติ" readonly></label>
+        <label><span class="text-xs font-semibold">วันที่เอกสาร</span><input id="documentDate" class="input-base mt-1" placeholder="เช่น 20/5/2026"></label>
+        <label><span class="text-xs font-semibold">ครบกำหนด</span><input id="documentDueDate" class="input-base mt-1" placeholder="เช่น 27/5/2026"></label>
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">รายการสินค้า/บริการ</h3><button type="button" class="btn-sm btn-ghost" onclick="addDocumentItemRow()"><i class="fa-solid fa-plus"></i>เพิ่มรายการ</button></div>
+        <div id="documentItems" class="space-y-3"></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <label><span class="text-xs font-semibold">ส่วนลด</span><input id="documentDiscount" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 0 หรือ 500" value="0"></label>
+        <label><span class="text-xs font-semibold">VAT %</span><input id="documentVat" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 7"></label>
+        <label><span class="text-xs font-semibold">WHT %</span><input id="documentWht" type="number" step="0.01" class="input-base mt-1" placeholder="เช่น 3 หรือ 0"></label>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <label><span class="text-xs font-semibold">เงื่อนไข</span><textarea id="documentTerms" class="input-base mt-1 min-h-[90px]" placeholder="เช่น ชำระภายใน 7 วัน หลังได้รับใบแจ้งหนี้"></textarea></label>
+        <label><span class="text-xs font-semibold">หมายเหตุ</span><textarea id="documentNote" class="input-base mt-1 min-h-[90px]" placeholder="หมายเหตุที่ต้องการแสดงในเอกสาร"></textarea></label>
+      </div>
+    </div>
+    <div class="drawer-footer"><button type="button" class="btn-sm btn-ghost" data-modal-close>ยกเลิก</button><button class="btn-sm btn-primary"><i class="fa-solid fa-floppy-disk"></i>บันทึก</button></div>
+  </form>
+</div>
